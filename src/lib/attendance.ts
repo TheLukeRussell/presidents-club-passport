@@ -8,26 +8,42 @@
 // activities and stamps that aren't there yet, and updates a rep's name,
 // team or company when the CSV has a different non-blank value.
 //
+// A supplier growth-target row is different: it's a yes or no from an
+// outside report, not a stamp for an event. It needs a met column, and the
+// latest report wins, so a row that says not met takes the target away from
+// a rep who had it. That's an update, never a delete.
+//
 // Imports carry .ts extensions so the Node script can load this directly.
 
 import { EXPIRY_DATE, FISCAL_YEAR, ISSUE_DATE, TEAMS, type Activity } from '../config.ts'
 import { activityFor, activityKey, type ActivityRow, type ActivityType } from '../data/activity-types.ts'
 import type { TrainingFormat } from '../data/types.ts'
-import { parseActivity, parseFormat, tableToRecords, toRepRow, toStampRow } from './sheet.ts'
+import { parseActivity, parseDate, parseFormat, tableToRecords, toRepRow, toStampRow } from './sheet.ts'
 
-// One usable CSV row: who, and what they earned a stamp for.
-export interface AttendanceRow {
+// Who a row is about. Every usable row has one.
+export interface RepFields {
   line: number // the CSV row it came from, header is row 1
   email: string
   name: string
   team: string | null
   company: string | null
+}
+
+// One usable CSV row: who, and what they earned a stamp for.
+export interface AttendanceRow extends RepFields {
   activity: ActivityRow
   earned_at: string // YYYY-MM-DD
 }
 
+// One supplier growth-target result: who, and whether they met it.
+export interface GrowthRow extends RepFields {
+  met: boolean
+  reported_on: string // YYYY-MM-DD: the row's date, or the day of the import
+}
+
 export interface ReadResult {
   rows: AttendanceRow[]
+  growth: GrowthRow[]
   skipped: string[] // rows left out, with why
   notes: string[] // kept, but worth a look
   // Rows whose type was worked out from the title, and trainings stored as
@@ -49,21 +65,35 @@ const EXTRA_HEADERS: Record<string, string> = {
   stamp_type: 'activity',
   company_name: 'company',
   rep_company: 'company',
+  target_met: 'met',
+  growth_target_met: 'met',
+  achieved: 'met',
+  attained: 'met',
+  hit_target: 'met',
+  result: 'met',
+}
+
+// A growth-target result as people write it. Anything else is left out
+// rather than guessed: a blank is not a no.
+export function parseMet(value: unknown): boolean | null {
+  const word = String(value ?? '').trim().toLowerCase()
+  if (/^(true|yes|y|1|met|achieved|attained|hit)$/.test(word)) return true
+  if (/^(false|no|n|0|not met|missed|not achieved|not attained)$/.test(word)) return false
+  return null
 }
 
 const text = (value: unknown) => String(value ?? '').trim()
 
-// An email both the reps table and Supabase Auth will take (Auth checks the
-// address when the importer makes the rep's sign-in account), so a row
-// either would refuse is left out here instead of stopping --apply part
-// way. Plain ASCII letters, digits and the usual symbols, one @, and a
-// domain of letters, digits and hyphens.
+// An email the reps table will take and a person can actually have, so a
+// typo is left out here instead of becoming a rep. Plain ASCII letters,
+// digits and the usual symbols, one @, and a domain of letters, digits and
+// hyphens with a dot in it.
 const EMAIL = /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/
 
 // With no type column, the title is the only clue, so only clear words count,
 // as whole words: "Fairfield partner training" isn't a fair and "GitHub
-// basics" isn't a Hub course. The quota is never guessed: it's set by an
-// admin, so a quota row has to say quota in the type column.
+// basics" isn't a Hub course. The quota and the growth target are never
+// guessed: each has to say so in the type column.
 const TITLE_WORDS: [Exclude<Activity, 'quota'>, RegExp][] = [
   ['club', /\bclub express\b/i],
   ['hub', /\bhub\b/i],
@@ -71,6 +101,11 @@ const TITLE_WORDS: [Exclude<Activity, 'quota'>, RegExp][] = [
   ['training', /\b(training|workshop|session)\b/i],
 ]
 const typeFromTitle = (title: string) => TITLE_WORDS.find(([, words]) => words.test(title))?.[0] ?? null
+
+// The type that marks a supplier growth-target result: growth_target,
+// "Growth target" or "Supplier growth target". Checked before the stamp
+// types, because plain "growth" (as in sales growth) means the quota.
+const GROWTH_TYPE = /^(supplier[\s_-]*)?growth[\s_-]*target$/i
 
 // The database's two training types already say in person or virtual.
 function formatFromType(typed: string): TrainingFormat | '' {
@@ -91,6 +126,9 @@ export function readAttendance(grid: readonly (readonly unknown[])[], today: str
   const skipped: string[] = []
   const notes: string[] = []
   const rows: AttendanceRow[] = []
+  const growth: GrowthRow[] = []
+  // The first growth-target row for each email, by line.
+  const seenGrowth = new Map<string, GrowthRow>()
   let inferred = 0
   let virtualByDefault = 0
   const records = tableToRecords(grid).map((raw) => {
@@ -101,9 +139,7 @@ export function readAttendance(grid: readonly (readonly unknown[])[], today: str
     return out
   })
 
-  // For each email, the first name wins, and the first team and company that
-  // aren't blank. A later row that disagrees gets a note rather than silently
-  // changing it.
+  // The rep fields settled so far, by email (see settleRep at the end).
   const firstRep = new Map<string, { line: number; name: string; team: string | null; company: string | null }>()
   // One stamp per rep per activity, like the table.
   const seenStamp = new Map<string, number>()
@@ -129,15 +165,51 @@ export function readAttendance(grid: readonly (readonly unknown[])[], today: str
     // Without it, the title is read for clear words only (see TITLE_WORDS).
     const typed = text(raw.activity)
     const title = text(raw.event)
+
+    // A growth-target result: a met column, and an optional date for when it
+    // was reported. No title, supplier or place.
+    if (GROWTH_TYPE.test(typed)) {
+      const met = parseMet(raw.met)
+      if (met === null) {
+        skipped.push(`${at}: a growth_target row needs met set to true or false (got “${text(raw.met)}”)`)
+        continue
+      }
+      const given = text(raw.date)
+      const reported = given ? parseDate(raw.date) : today
+      if (!reported) {
+        skipped.push(`${at}: no date it can read (“${given}”)`)
+        continue
+      }
+      if (reported > today) {
+        skipped.push(`${at}: reported ${reported}, which hasn’t happened yet`)
+        continue
+      }
+      const who = settleRep(rep, raw, line, at)
+      const earlier = seenGrowth.get(rep.rep_email)
+      if (earlier) {
+        skipped.push(
+          earlier.met === met
+            ? `${at}: ${rep.rep_email} already has a growth-target result on row ${earlier.line}`
+            : `${at}: says ${met ? 'met' : 'not met'}, but row ${earlier.line} says ${earlier.met ? 'met' : 'not met'} for ${rep.rep_email}, so row ${earlier.line} is used. Keep one result per rep in a file.`,
+        )
+        continue
+      }
+      const row: GrowthRow = { line, email: rep.rep_email, ...who, met, reported_on: reported }
+      seenGrowth.set(rep.rep_email, row)
+      growth.push(row)
+      continue
+    }
+
     const kind = typed ? parseActivity(typed) : typeFromTitle(title)
     if (!kind) {
       skipped.push(
         typed
           ? `${at}: no activity type it knows (“${typed}”)`
-          : `${at}: can’t tell what kind of activity “${title}” is from its title, so add a type column (in_person_training, virtual_training, supplier_fair, hub_training, club_express or quota)`,
+          : `${at}: can’t tell what kind of activity “${title}” is from its title, so add a type column (in_person_training, virtual_training, supplier_fair, hub_training, club_express, quota or growth_target)`,
       )
       continue
     }
+
     if (!typed) {
       inferred += 1
       notes.push(`${at}: no type, so “${title}” is read as ${kind === 'club' ? 'Club Express' : kind === 'hub' ? 'a Hub course' : kind === 'fair' ? 'a supplier fair' : 'a supplier training'} from its title`)
@@ -195,6 +267,33 @@ export function readAttendance(grid: readonly (readonly unknown[])[], today: str
       }
     }
 
+    const who = settleRep(rep, raw, line, at)
+
+    const stampKey = `${rep.rep_email}|${looseKey(activity)}`
+    const earlier = seenStamp.get(stampKey)
+    if (earlier !== undefined) {
+      skipped.push(
+        otherSession
+          ? `${at}: ${otherSession}, and ${rep.rep_email} already has it from row ${earlier}, so it’s left out. Give each session its own title to keep both`
+          : `${at}: ${rep.rep_email} already has “${activity.title}” on row ${earlier}`,
+      )
+      continue
+    }
+    seenStamp.set(stampKey, line)
+    rows.push({ line, email: rep.rep_email, ...who, activity, earned_at: stamp.date })
+  }
+  // Every row for a rep carries the same name, team and company: the ones
+  // settled above.
+  for (const row of [...rows, ...growth]) {
+    const who = firstRep.get(row.email)!
+    Object.assign(row, { name: who.name, team: who.team, company: who.company })
+  }
+  return { rows, growth, skipped, notes, inferred, virtualByDefault }
+
+  // For each email, the first name wins, and the first team and company that
+  // aren't blank. A later row that disagrees gets a note rather than silently
+  // changing it.
+  function settleRep(rep: { rep_email: string; rep_name: string; team: string }, raw: Record<string, unknown>, line: number, at: string) {
     const team = rep.team || null
     if (team && !(TEAMS as readonly string[]).includes(team)) notes.push(`${at}: team “${team}” isn’t one of ${TEAMS.join(', ')}`)
     const company = text(raw.company) || null
@@ -212,27 +311,8 @@ export function readAttendance(grid: readonly (readonly unknown[])[], today: str
       if (!first.team && team) first.team = team
       if (!first.company && company) first.company = company
     }
-
-    const stampKey = `${rep.rep_email}|${looseKey(activity)}`
-    const earlier = seenStamp.get(stampKey)
-    if (earlier !== undefined) {
-      skipped.push(
-        otherSession
-          ? `${at}: ${otherSession}, and ${rep.rep_email} already has it from row ${earlier}, so it’s left out. Give each session its own title to keep both`
-          : `${at}: ${rep.rep_email} already has “${activity.title}” on row ${earlier}`,
-      )
-      continue
-    }
-    seenStamp.set(stampKey, line)
-    rows.push({ line, email: rep.rep_email, name: rep.rep_name, team, company, activity, earned_at: stamp.date })
+    return { name: rep.rep_name, team, company }
   }
-  // Every row for a rep carries the same name, team and company: the ones
-  // settled above.
-  for (const row of rows) {
-    const who = firstRep.get(row.email)!
-    Object.assign(row, { name: who.name, team: who.team, company: who.company })
-  }
-  return { rows, skipped, notes, inferred, virtualByDefault }
 }
 
 // What's in the database now, as much as the plan needs.
@@ -242,7 +322,6 @@ export interface CurrentRep {
   name: string
   team: string | null
   company: string | null
-  user_id?: string | null
 }
 export interface CurrentActivity extends ActivityRow {
   id: string
@@ -251,6 +330,7 @@ export interface CurrentState {
   reps: CurrentRep[]
   activities: CurrentActivity[]
   stamps: { rep_id: string; activity_id: string }[]
+  growth: { rep_id: string; met: boolean }[]
 }
 
 export interface RepChange {
@@ -269,6 +349,15 @@ export interface NewStamp {
   source: 'import' | 'admin'
 }
 
+// A growth-target result to write. was is the result it replaces, or null
+// for a rep with none yet.
+export interface GrowthChange {
+  email: string
+  met: boolean
+  reported_on: string
+  was: boolean | null
+}
+
 export interface Plan {
   newReps: { email: string; name: string; team: string | null; company: string | null }[]
   changedReps: RepChange[]
@@ -280,15 +369,17 @@ export interface Plan {
   activityIds: Map<string, string>
   newStamps: NewStamp[]
   sameStamps: number
-  // Reps who'll need a sign-in account made for them (new reps, and reps
-  // not linked to one yet), so they can sign in with a link or code.
-  accounts: string[]
+  // Growth-target results that are new or different. The same result
+  // reported again is just counted.
+  growth: GrowthChange[]
+  sameGrowth: number
   notes: string[]
 }
 
-export function planImport(rows: AttendanceRow[], current: CurrentState): Plan {
+export function planImport(rows: AttendanceRow[], growthRows: GrowthRow[], current: CurrentState): Plan {
   const notes: string[] = []
   const repByEmail = new Map(current.reps.map((r) => [r.email, r]))
+  const growthByRep = new Map(current.growth.map((g) => [g.rep_id, g.met]))
   const activityByLoose = new Map(current.activities.map((a) => [looseKey(a), a]))
   const haveStamp = new Set(current.stamps.map((s) => `${s.rep_id}|${s.activity_id}`))
 
@@ -297,7 +388,7 @@ export function planImport(rows: AttendanceRow[], current: CurrentState): Plan {
   const changedReps: RepChange[] = []
   let sameReps = 0
   const seenRep = new Set<string>()
-  for (const row of rows) {
+  for (const row of [...rows, ...growthRows].sort((a, b) => a.line - b.line)) {
     if (seenRep.has(row.email)) continue
     seenRep.add(row.email)
     const existing = repByEmail.get(row.email)
@@ -357,24 +448,31 @@ export function planImport(rows: AttendanceRow[], current: CurrentState): Plan {
     })
   }
 
-  const accounts = [...new Set(rows.map((r) => r.email))].filter((email) => {
-    const existing = repByEmail.get(email)
-    return !existing || !existing.user_id
-  })
+  // Growth targets: the latest report wins, so a different result replaces
+  // the one there. The same result again changes nothing.
+  const growth: GrowthChange[] = []
+  let sameGrowth = 0
+  for (const row of growthRows) {
+    const rep = repByEmail.get(row.email)
+    const was = rep ? (growthByRep.get(rep.id) ?? null) : null
+    if (was === row.met) sameGrowth += 1
+    else growth.push({ email: row.email, met: row.met, reported_on: row.reported_on, was })
+  }
 
   return {
     newReps,
     changedReps,
     sameReps,
-    accounts,
     newActivities: [...newActivities.values()],
     sameActivities: sameActivityKeys.size,
     activityIds,
     newStamps,
     sameStamps,
+    growth,
+    sameGrowth,
     notes,
   }
 }
 
 export const planIsEmpty = (plan: Plan) =>
-  !plan.newReps.length && !plan.changedReps.length && !plan.newActivities.length && !plan.newStamps.length && !plan.accounts.length
+  !plan.newReps.length && !plan.changedReps.length && !plan.newActivities.length && !plan.newStamps.length && !plan.growth.length

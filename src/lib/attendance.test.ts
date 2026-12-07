@@ -4,12 +4,12 @@
 import { describe, expect, it } from 'vitest'
 import { CLUB_EXPRESS } from '../config'
 import { QUOTA_TITLE } from '../data/activity-types'
-import { planImport, planIsEmpty, readAttendance, type CurrentState } from './attendance'
+import { parseMet, planImport, planIsEmpty, readAttendance, type CurrentState } from './attendance'
 
 const TODAY = '2026-11-24'
 const HEADER = ['Email', 'Name', 'Team', 'Company', 'Type', 'Activity title', 'Supplier', 'Format', 'Location', 'Date']
 const csv = (...rows: string[][]) => [HEADER, ...rows]
-const EMPTY: CurrentState = { reps: [], activities: [], stamps: [] }
+const EMPTY: CurrentState = { reps: [], activities: [], stamps: [], growth: [] }
 
 describe('readAttendance', () => {
   it('reads the brief’s columns, with “Activity title” as the event', () => {
@@ -222,10 +222,8 @@ describe('planImport', () => {
   )
 
   it('adds everything to an empty database', () => {
-    const plan = planImport(read.rows, EMPTY)
+    const plan = planImport(read.rows, read.growth, EMPTY)
     expect(plan.newReps.map((r) => r.email)).toEqual(['ana@example.com', 'ben@example.com'])
-    // Each new rep gets a sign-in account.
-    expect(plan.accounts).toEqual(['ana@example.com', 'ben@example.com'])
     expect(plan.newActivities.map((a) => a.type)).toEqual(['supplier_fair', 'hub_training', 'quota'])
     expect(plan.newStamps.map((s) => [s.email, s.type, s.source])).toEqual([
       ['ana@example.com', 'supplier_fair', 'import'],
@@ -239,8 +237,8 @@ describe('planImport', () => {
   it('adds nothing when it has all already, so a rerun is a no-op', () => {
     const state: CurrentState = {
       reps: [
-        { id: 'r1', email: 'ana@example.com', name: 'Ana Lee', team: 'POSB', company: null, user_id: 'u1' },
-        { id: 'r2', email: 'ben@example.com', name: 'Ben Cho', team: 'NetSec', company: 'Acme', user_id: 'u2' },
+        { id: 'r1', email: 'ana@example.com', name: 'Ana Lee', team: 'POSB', company: null },
+        { id: 'r2', email: 'ben@example.com', name: 'Ben Cho', team: 'NetSec', company: 'Acme' },
       ],
       activities: [
         { id: 'a1', type: 'supplier_fair', title: 'Fall Supplier Fair', supplier: null, location: 'Atlanta', event_date: '2026-09-24' },
@@ -253,8 +251,9 @@ describe('planImport', () => {
         { rep_id: 'r1', activity_id: 'a3' },
         { rep_id: 'r2', activity_id: 'a1' },
       ],
+      growth: [],
     }
-    const plan = planImport(read.rows, state)
+    const plan = planImport(read.rows, read.growth, state)
     expect(planIsEmpty(plan)).toBe(true)
     expect([plan.sameReps, plan.sameActivities, plan.sameStamps]).toEqual([2, 3, 4])
   })
@@ -264,8 +263,9 @@ describe('planImport', () => {
       reps: [{ id: 'r1', email: 'ana@example.com', name: 'Ana Lee-Smith', team: 'NetSec', company: 'Kept Inc' }],
       activities: [],
       stamps: [],
+      growth: [],
     }
-    const plan = planImport(read.rows, state)
+    const plan = planImport(read.rows, read.growth, state)
     expect(plan.changedReps).toEqual([{ id: 'r1', email: 'ana@example.com', set: { name: 'Ana Lee', team: 'POSB' }, was: { name: 'Ana Lee-Smith', team: 'NetSec' } }])
   })
 
@@ -274,23 +274,12 @@ describe('planImport', () => {
       reps: [],
       activities: [{ id: 'a1', type: 'supplier_fair', title: 'FALL SUPPLIER FAIR', supplier: null, location: 'Atlanta, GA', event_date: '2026-09-24' }],
       stamps: [],
+      growth: [],
     }
-    const plan = planImport(read.rows, state)
+    const plan = planImport(read.rows, read.growth, state)
     expect(plan.newActivities.map((a) => a.type)).toEqual(['hub_training', 'quota'])
     expect(plan.activityIds.get('supplier_fair|Fall Supplier Fair|2026-09-24')).toBe('a1')
     expect(plan.notes).toEqual([expect.stringMatching(/“FALL SUPPLIER FAIR” is already in the database, so its city “Atlanta” \(it has “Atlanta, GA”\) is left as it is/)])
-  })
-
-  it('makes a sign-in account only for reps who aren’t linked to one', () => {
-    const state: CurrentState = {
-      reps: [
-        { id: 'r1', email: 'ana@example.com', name: 'Ana Lee', team: 'POSB', company: null, user_id: 'u1' },
-        { id: 'r2', email: 'ben@example.com', name: 'Ben Cho', team: 'NetSec', company: 'Acme', user_id: null },
-      ],
-      activities: [],
-      stamps: [],
-    }
-    expect(planImport(read.rows, state).accounts).toEqual(['ben@example.com'])
   })
 
   it('only adds the stamps a rep doesn’t have yet', () => {
@@ -298,9 +287,136 @@ describe('planImport', () => {
       reps: [{ id: 'r1', email: 'ana@example.com', name: 'Ana Lee', team: 'POSB', company: null }],
       activities: [{ id: 'a1', type: 'supplier_fair', title: 'Fall Supplier Fair', supplier: null, location: 'Atlanta', event_date: '2026-09-24' }],
       stamps: [{ rep_id: 'r1', activity_id: 'a1' }],
+      growth: [],
     }
-    const plan = planImport(read.rows, state)
+    const plan = planImport(read.rows, read.growth, state)
     expect(plan.sameStamps).toBe(1)
     expect(plan.newStamps.map((s) => `${s.email} ${s.type}`)).toEqual(['ana@example.com hub_training', 'ana@example.com quota', 'ben@example.com supplier_fair'])
+  })
+})
+
+describe('growth targets', () => {
+  const GROWTH_HEADER = ['Email', 'Name', 'Team', 'Type', 'Met', 'Date']
+  const growthCsv = (...rows: string[][]) => [GROWTH_HEADER, ...rows]
+
+  it('reads met as true or false, in the words people use', () => {
+    expect(['true', 'Yes', 'y', '1', 'MET', 'achieved'].map(parseMet)).toEqual([true, true, true, true, true, true])
+    expect(['false', 'No', 'n', '0', 'not met', 'Missed'].map(parseMet)).toEqual([false, false, false, false, false, false])
+    expect(['', 'maybe', 'tbd', '2'].map(parseMet)).toEqual([null, null, null, null])
+  })
+
+  it('reads a growth_target row as a result, not a stamp', () => {
+    const read = readAttendance(
+      growthCsv(
+        ['ana@example.com', 'Ana Lee', 'POSB', 'growth_target', 'yes', '2026-11-20'],
+        ['ben@example.com', 'Ben Cho', 'NetSec', 'Supplier growth target', 'no', ''],
+      ),
+      TODAY,
+    )
+    expect(read.skipped).toEqual([])
+    expect(read.rows).toEqual([])
+    expect(read.growth).toEqual([
+      { line: 2, email: 'ana@example.com', name: 'Ana Lee', team: 'POSB', company: null, met: true, reported_on: '2026-11-20' },
+      // No date: reported today.
+      { line: 3, email: 'ben@example.com', name: 'Ben Cho', team: 'NetSec', company: null, met: false, reported_on: TODAY },
+    ])
+  })
+
+  it('never guesses a growth target, and leaves out a row with no clear result', () => {
+    const read = readAttendance(
+      growthCsv(
+        ['ana@example.com', 'Ana Lee', 'POSB', 'growth_target', '', ''],
+        ['ben@example.com', 'Ben Cho', 'NetSec', 'growth_target', 'maybe', ''],
+        ['cy@example.com', 'Cy Park', 'POSB', 'growth_target', 'yes', '2099-01-01'],
+        // Plain "growth" is the sales growth quota, as it always was.
+        ['dee@example.com', 'Dee Fox', 'POSB', 'Sales growth', '', '2026-11-20'],
+      ),
+      TODAY,
+    )
+    expect(read.growth).toEqual([])
+    expect(read.skipped).toEqual([
+      expect.stringMatching(/^Row 2: a growth_target row needs met set to true or false \(got “”\)/),
+      expect.stringMatching(/^Row 3: a growth_target row needs met set to true or false \(got “maybe”\)/),
+      expect.stringMatching(/^Row 4: reported 2099-01-01, which hasn’t happened yet/),
+    ])
+    expect(read.rows.map((r) => r.activity.type)).toEqual(['quota'])
+  })
+
+  it('keeps one result per rep in a file, the first, and says so when a later one disagrees', () => {
+    const read = readAttendance(
+      growthCsv(
+        ['ana@example.com', 'Ana Lee', 'POSB', 'growth_target', 'yes', ''],
+        ['ana@example.com', 'Ana Lee', 'POSB', 'growth_target', 'yes', ''],
+        ['ana@example.com', 'Ana Lee', 'POSB', 'growth_target', 'no', ''],
+      ),
+      TODAY,
+    )
+    expect(read.growth.map((g) => [g.line, g.met])).toEqual([[2, true]])
+    expect(read.skipped).toEqual([
+      'Row 3: ana@example.com already has a growth-target result on row 2',
+      'Row 4: says not met, but row 2 says met for ana@example.com, so row 2 is used. Keep one result per rep in a file.',
+    ])
+  })
+
+  it('plans new results, changes either way, and leaves the same result alone', () => {
+    const read = readAttendance(
+      growthCsv(
+        ['ana@example.com', 'Ana Lee', 'POSB', 'growth_target', 'no', '2027-07-02'],
+        ['ben@example.com', 'Ben Cho', 'NetSec', 'growth_target', 'yes', '2027-07-02'],
+        ['cy@example.com', 'Cy Park', 'POSB', 'growth_target', 'yes', '2027-07-02'],
+        ['dee@example.com', 'Dee Fox', 'POSB', 'growth_target', 'yes', '2027-07-02'],
+      ),
+      '2027-07-03',
+    )
+    const state: CurrentState = {
+      reps: [
+        { id: 'r1', email: 'ana@example.com', name: 'Ana Lee', team: 'POSB', company: null },
+        { id: 'r2', email: 'ben@example.com', name: 'Ben Cho', team: 'NetSec', company: null },
+        { id: 'r3', email: 'cy@example.com', name: 'Cy Park', team: 'POSB', company: null },
+      ],
+      activities: [],
+      stamps: [],
+      growth: [
+        { rep_id: 'r1', met: true },
+        { rep_id: 'r2', met: false },
+        { rep_id: 'r3', met: true },
+      ],
+    }
+    const plan = planImport(read.rows, read.growth, state)
+    // Ana loses it, Ben gains it, Cy is unchanged, and Dee is new (rep and result).
+    expect(plan.growth).toEqual([
+      { email: 'ana@example.com', met: false, reported_on: '2027-07-02', was: true },
+      { email: 'ben@example.com', met: true, reported_on: '2027-07-02', was: false },
+      { email: 'dee@example.com', met: true, reported_on: '2027-07-02', was: null },
+    ])
+    expect(plan.sameGrowth).toBe(1)
+    expect(plan.newReps.map((r) => r.email)).toEqual(['dee@example.com'])
+    expect(planIsEmpty(plan)).toBe(false)
+    // The same file again, once applied, is a no-op.
+    const after: CurrentState = {
+      ...state,
+      reps: [...state.reps, { id: 'r4', email: 'dee@example.com', name: 'Dee Fox', team: 'POSB', company: null }],
+      growth: [
+        { rep_id: 'r1', met: false },
+        { rep_id: 'r2', met: true },
+        { rep_id: 'r3', met: true },
+        { rep_id: 'r4', met: true },
+      ],
+    }
+    expect(planIsEmpty(planImport(read.rows, read.growth, after))).toBe(true)
+  })
+
+  it('mixes with attendance rows in one file', () => {
+    const read = readAttendance(
+      csv(
+        ['ana@example.com', 'Ana Lee', 'POSB', '', 'supplier_fair', 'Fall Supplier Fair', '', '', 'Atlanta', '2026-09-24'],
+        ['ana@example.com', 'Ana Lee', 'POSB', '', 'growth_target', '', '', '', '', ''],
+      ).map((row, i) => (i === 0 ? [...row, 'Met'] : [...row, i === 2 ? 'true' : ''])),
+      TODAY,
+    )
+    expect(read.skipped).toEqual([])
+    expect(read.rows.map((r) => r.activity.type)).toEqual(['supplier_fair'])
+    expect(read.growth.map((g) => [g.email, g.met])).toEqual([['ana@example.com', true]])
+    expect(planImport(read.rows, read.growth, EMPTY).newReps.map((r) => r.email)).toEqual(['ana@example.com'])
   })
 })
