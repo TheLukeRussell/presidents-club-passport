@@ -1,14 +1,14 @@
-// The Passport screen: the book for one rep, the page controls under it, and
-// the stamp detail slip. The page lives in the URL (?page=4), so a link can
-// open straight to an activity's page. The book can be picked up and tilted
-// too (see useTilt.ts).
+// The Passport screen: the book for one rep and the page controls under it.
+// The page lives in the URL (?page=4), so a link can open straight to an
+// activity's page. The book can be picked up and tilted too (see
+// useTilt.ts).
 
-import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, type PointerEvent } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { track } from '../../analytics/posthog'
 import { usePassportViewed } from '../../analytics/usePassportViewed'
 import { ACTIVITIES, type Activity, type SlotActivity } from '../../config'
-import { activityTypeOf, analyticsType } from '../../data/activity-types'
+import { analyticsType } from '../../data/activity-types'
 import {
   BACK_COVER,
   CHECKLIST_PAGE,
@@ -39,7 +39,6 @@ import { NotesPage } from './NotesPage'
 import { PassportPicker } from './PassportPicker'
 import { SealPage } from './SealPage'
 import { SponsorsPage } from './SponsorsPage'
-import { StampDetail, type OpenStamp } from './StampDetail'
 import { isPinchZoomed, usePinchZoom } from './usePinchZoom'
 import { useTilt } from './useTilt'
 import './PassportScreen.css'
@@ -60,7 +59,6 @@ export function PassportScreen() {
   const spread = useSpread()
   const reduced = useReducedMotion()
   const zoomed = usePinchZoom()
-  const [detail, setDetail] = useState<OpenStamp | null>(null)
   const swipe = useRef<{ x: number; y: number; id: number } | null>(null)
   const swiped = useRef(false)
   const tilt = useTilt(reduced)
@@ -117,13 +115,13 @@ export function PassportScreen() {
     [last, setParams, spread],
   )
 
-  // Left and right arrow keys turn pages, unless you're typing somewhere or
-  // the detail slip is open. On a button, a radio or a select (the demo
+  // Left and right arrow keys turn pages, unless you're typing somewhere. On
+  // a button, a radio or a select (the demo
   // panel, the passport picker) they still turn pages, and preventDefault
   // stops them from changing the choice or the rep on the way.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (detail || event.altKey || event.metaKey || event.ctrlKey) return
+      if (event.altKey || event.metaKey || event.ctrlKey) return
       if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return
       const target = event.target as HTMLElement | null
       if (target?.closest(TYPING)) return
@@ -132,7 +130,7 @@ export function PassportScreen() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [detail, goToView, view])
+  }, [goToView, view])
 
   // A Record that met the sixth minimum leaves the cover's celebration to
   // play. Once the stamp moment on the page in front of you has landed, the
@@ -259,24 +257,14 @@ export function PassportScreen() {
         ctx={ctx}
         landing={landing(activity)}
         onLanded={onLanded[activity]}
-        onOpen={(stamp, number) => {
-          // stamp_viewed: the detail slip opens. What kind of stamp it is and
-          // where it sits, not who has it or what the event was.
-          track('stamp_viewed', {
-            activity_type: activityTypeOf(activity, stamp.format),
-            stamp_number: number,
-            page: p,
-          })
-          setDetail({ stamp, number })
-        }}
         still={still}
       />
     )
   }
 
   // The click a swipe or a tilt leaves behind arrives right away. Swallow it
-  // so a slot doesn't open, and if none comes, forget about it so the next
-  // real tap still works.
+  // so a checklist row or the cover doesn't take it as a tap, and if none
+  // comes, forget about it so the next real tap still works.
   const swallowClick = () => {
     swiped.current = true
     window.setTimeout(() => (swiped.current = false), 350)
@@ -363,8 +351,6 @@ export function PassportScreen() {
           </svg>
         </button>
       </nav>
-
-      <StampDetail open={detail} model={model} rep={rep} onClose={() => setDetail(null)} />
     </div>
   )
 }

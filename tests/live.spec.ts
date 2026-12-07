@@ -56,16 +56,12 @@ test('a passport shows counts, never an event, supplier, date or place', async (
   await page.goto('./#/passport/pat-rivera?page=3')
   const book = page.locator('.book__slot')
 
-  // The trainings page: two in person, one virtual, each a numbered stamp.
-  await expect(book.getByRole('button', { name: /^Supplier trainings, stamp 1, in person/ })).toBeVisible()
-  await expect(book.getByRole('button', { name: /^Supplier trainings, stamp \d, virtual/ })).toBeVisible()
-  await book.getByRole('button', { name: /^Supplier trainings, stamp 1,/ }).click()
-  const slip = page.getByRole('dialog')
-  await expect(slip.getByRole('heading')).toBeVisible()
-  await expect(slip).toContainText(/Stamp 1 of 3/)
-  await expect(slip).toContainText('Pat Rivera')
-  await expect(slip).not.toContainText(MONTHS)
-  await slip.getByRole('button', { name: 'Close' }).click()
+  // The trainings page: two in person and one virtual, three numbered
+  // stamps that look alike and open nothing.
+  await expect(book.getByRole('img', { name: /^Supplier trainings, stamp \d$/ })).toHaveCount(3)
+  await expect(book.getByRole('button')).toHaveCount(0)
+  await book.getByRole('img', { name: 'Supplier trainings, stamp 1', exact: true }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
 
   // No activity page names a month, a supplier or a city.
   for (const p of [3, 4, 5, 6]) {

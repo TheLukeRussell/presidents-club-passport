@@ -1,7 +1,8 @@
-// One slot on an activity page. A stamp the rep earned is a button that
-// opens its detail slip. A slot still to fill is a dashed outline that says
-// so. Neither names an event, a supplier, a date or a place: the passport
-// only shows how many of each a rep has done.
+// One slot on an activity page. A stamp the rep earned is just the stamp on
+// the page: a picture with a name for screen readers, not a button. Nothing
+// opens from it; the passport only keeps counts, so there's nothing more to
+// show. A slot still to fill is a dashed outline that says so. Neither names
+// an event, a supplier, a date or a place.
 
 import { ACTIVITY_NAMES } from '../../config'
 import type { Stamp as StampData } from '../../lib/model'
@@ -17,28 +18,13 @@ interface Props {
   repEmail: string
   // True while today's stamp is coming down on this slot.
   landing: boolean
-  onOpen: (stamp: StampData, number: number) => void
-  focusable: boolean
 }
 
-// The small line under a stamp: how a training was held, and that a Hub
-// course is done online. A training with no format reads Virtual, since
-// that's how the minimum counts it.
-function stampCaption(stamp: StampData): string {
-  switch (stamp.activity) {
-    case 'training':
-      return stamp.format === 'in person' ? 'In person' : 'Virtual'
-    case 'hub':
-      return 'Online course'
-    default:
-      return 'In person'
-  }
-}
-
-// The button's name: which stamp it is and how it was done, then what it
-// does. "Supplier trainings, stamp 2, in person. Show details"
+// What a screen reader hears for a stamp: its kind and which one it is,
+// "Supplier trainings, stamp 2". In person and virtual look the same, so the
+// name doesn't tell them apart either; the page's count line does.
 function stampLabel(stamp: StampData, number: number): string {
-  return `${ACTIVITY_NAMES[stamp.activity]}, stamp ${number}, ${stampCaption(stamp).toLowerCase()}. Show details`
+  return `${ACTIVITY_NAMES[stamp.activity]}, stamp ${number}`
 }
 
 // An empty stamp's worth of room, so a slot is the same size stamped or not
@@ -49,15 +35,11 @@ const ROOM = (
   </span>
 )
 
-export function StampSlot({ stamp, number, repEmail, landing, onOpen, focusable }: Props) {
+export function StampSlot({ stamp, number, repEmail, landing }: Props) {
   if (!stamp) {
     return (
       <div className="slot slot--empty">
         {ROOM}
-        {/* A blank caption line, so it lines up with a stamped slot. */}
-        <span className="slot__caption" aria-hidden="true">
-          {'\u00a0'}
-        </span>
         <span className="slot__needed">Still needed</span>
       </div>
     )
@@ -65,19 +47,11 @@ export function StampSlot({ stamp, number, repEmail, landing, onOpen, focusable 
   // The stamper uses the same ink and lands at the same tilt as the stamp.
   const look = stampLook(stamp.activity, repEmail, stamp.id)
   return (
-    <button
-      type="button"
-      className={`slot slot--stamped${landing ? ' is-landing' : ''}`}
-      onClick={() => onOpen(stamp, number)}
-      aria-label={stampLabel(stamp, number)}
-      tabIndex={focusable ? 0 : -1}
-      data-stamp={stamp.id}
-    >
+    <div className={`slot slot--stamped${landing ? ' is-landing' : ''}`} role="img" aria-label={stampLabel(stamp, number)} data-stamp={stamp.id}>
       <span className="slot__stamp">
         <Stamp stamp={stamp} repEmail={repEmail} landing={landing} />
         {landing && <Stamper ink={look.ink} tilt={look.rotate} />}
       </span>
-      <span className="slot__caption">{stampCaption(stamp)}</span>
-    </button>
+    </div>
   )
 }

@@ -25,7 +25,6 @@ interface Props {
   ctx: Context
   landing: boolean
   onLanded: () => void
-  onOpen: (stamp: Stamp, number: number) => void
   still: boolean
 }
 
@@ -72,7 +71,7 @@ function Count({ p, stamps, reserve = false }: { p: Progress; stamps: number; re
   )
 }
 
-export function ActivityPage({ page, activity, rep, stats, ctx, landing, onLanded, onOpen, still }: Props) {
+export function ActivityPage({ page, activity, rep, stats, ctx, landing, onLanded, still }: Props) {
   const reduced = useReducedMotion()
   const p = stats.progress[activity]
   const slots = SLOTS[activity]
@@ -147,8 +146,6 @@ export function ActivityPage({ page, activity, rep, stats, ctx, landing, onLande
                 number={i + 1}
                 repEmail={rep.email}
                 landing={playing && stamp === today}
-                onOpen={onOpen}
-                focusable={!still}
               />
             </li>
           )

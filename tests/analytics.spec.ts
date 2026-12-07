@@ -1,4 +1,4 @@
-// PostHog: nothing before consent, the four events after it, and nothing in
+// PostHog: nothing before consent, the three events after it, and nothing in
 // them that says who someone is, or what event a stamp was for. Nobody signs
 // in, so nobody is identified. PostHog itself is faked (tests/fakes.ts), so
 // nothing here reaches a real project.
@@ -39,8 +39,7 @@ test('nothing goes to PostHog until someone says yes', async ({ page }) => {
   const posthog = await fakePostHog(page)
   await page.goto('./#/passport/hannah-kowalski?page=3')
   await expect(page.getByRole('heading', { name: 'Help improve the passport?' })).toBeVisible()
-  await shown(page).getByRole('button', { name: /^Supplier trainings, stamp 1,/ }).click()
-  await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click()
+  await page.getByRole('button', { name: 'Next page' }).click()
   await page.waitForTimeout(1500)
   expect(posthog.requests).toEqual([])
 
@@ -67,26 +66,23 @@ test('with consent, the passport events go out and say nothing about who', async
   await page.getByRole('button', { name: 'Next page' }).click()
   await page.getByRole('button', { name: 'Previous page' }).click()
 
-  // stamp_viewed.
-  await shown(page).getByRole('button', { name: /^Supplier trainings, stamp 2,/ }).click()
-  await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click()
+  // Tapping a stamp opens nothing and sends nothing.
+  await shown(page).getByRole('img', { name: 'Supplier trainings, stamp 2', exact: true }).click()
   // activity_clicked, from the checklist.
   await page.goto('./#/passport/hannah-kowalski?page=9')
   await shown(page).getByRole('button', { name: /^Hub training:/ }).click()
 
-  await expect.poll(() => posthog.named('stamp_viewed').length, { timeout: 15_000 }).toBe(1)
   await expect.poll(() => posthog.named('activity_clicked').length, { timeout: 15_000 }).toBe(1)
   expect(posthog.named('passport_viewed')).toHaveLength(1)
 
   const [viewed] = posthog.named('passport_viewed')
   expect(viewed.properties).toMatchObject({ own_passport: true, opened_on_page: 3, app_mode: 'demo' })
   expect(String(viewed.properties.$current_url)).toContain('#/passport/:rep')
-  expect(posthog.named('stamp_viewed')[0].properties).toMatchObject({ activity_type: 'in_person_training', stamp_number: 2, page: 3 })
   expect(posthog.named('activity_clicked')[0].properties).toMatchObject({ activity_type: 'hub_training', minimum: 2, from: 'checklist' })
 
   // Only the passport's own events: no pageviews, no autocapture, no replay.
   const names = new Set(posthog.events.map((e) => e.event))
-  for (const name of names) expect(['passport_viewed', 'stamp_viewed', 'activity_clicked']).toContain(name)
+  for (const name of names) expect(['passport_viewed', 'activity_clicked']).toContain(name)
   for (const e of posthog.events) anonymous(e.raw)
   expect(posthog.requests.some((r) => /flags|decide|recorder|surveys|array\//.test(r))).toBe(false)
 
@@ -168,9 +164,6 @@ test('the live passport is anonymous: no identify, no sign-in, and no rep in the
   const posthog = await fakePostHog(page)
   await page.goto('./#/passport/pat-rivera?page=3')
   await expect.poll(() => posthog.named('passport_viewed').length, { timeout: 15_000 }).toBe(1)
-  await shown(page).getByRole('button', { name: /^Supplier trainings, stamp 1,/ }).click()
-  await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click()
-  await expect.poll(() => posthog.named('stamp_viewed').length, { timeout: 15_000 }).toBe(1)
 
   // Nobody is "their own passport" when nobody signs in.
   const [viewed] = posthog.named('passport_viewed')

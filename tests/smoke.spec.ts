@@ -87,7 +87,7 @@ const HANNAH = [
     detail: 'In person, today',
     page: 3,
     sheet: 'Supplier trainings',
-    stamp: 'Supplier trainings, stamp 4, in person. Show details',
+    stamp: 'Supplier trainings, stamp 4',
     endorse: 'Stamped. In person 4 of 4, done. 1 of 6 met.',
     why: 'Already recorded today. Reset the demo to run it again.',
   },
@@ -96,7 +96,7 @@ const HANNAH = [
     detail: 'Today',
     page: 4,
     sheet: 'Supplier fairs',
-    stamp: 'Supplier fairs, stamp 2, in person. Show details',
+    stamp: 'Supplier fairs, stamp 2',
     endorse: 'Stamped. Fairs 2 of 2, done. 2 of 6 met.',
     why: 'Already recorded today. Reset the demo to run it again.',
   },
@@ -105,7 +105,7 @@ const HANNAH = [
     detail: 'Online course',
     page: 5,
     sheet: 'Hub training',
-    stamp: 'Hub training, stamp 2, online course. Show details',
+    stamp: 'Hub training, stamp 2',
     endorse: 'Stamped. Hub 2 of 2, done. 3 of 6 met.',
     why: 'Already recorded for Hannah. Reset the demo to run it again.',
   },
@@ -114,7 +114,7 @@ const HANNAH = [
     detail: 'Today',
     page: 6,
     sheet: 'Club Express',
-    stamp: 'Club Express, stamp 2, in person. Show details',
+    stamp: 'Club Express, stamp 2',
     endorse: 'Stamped. Club Express 2 of 2, done. All four activities done.',
     why: 'Already recorded today. Reset the demo to run it again.',
   },
@@ -204,9 +204,9 @@ test('the demo flow works end to end', async ({ page }, info) => {
     await expect(standing(page).locator('.data__line-head')).toHaveText('Six to go')
   }
 
-  // Tap a stamp to see what kind it is and what it counts toward, without
-  // leaving the page. A slot still to fill is a dashed outline. Nothing on
-  // the page or the slip names the event, supplier, place or date.
+  // A stamp is just the stamp: a picture named for its kind and number, with
+  // no caption under it and nothing to tap. A slot still to fill is a dashed
+  // outline. Nothing on the page names the event, supplier, place or date.
   await page.goto('./#/passport/hannah-kowalski?page=3')
   const trainings = sheet(page, 'Supplier trainings')
   const count = trainings.locator('.activity__count:not(.activity__count--reserve)')
@@ -217,31 +217,22 @@ test('the demo flow works end to end', async ({ page }, info) => {
   await expect(trainings.locator('.slot--empty')).toHaveText('Still needed')
   expect(await trainings.innerText()).not.toMatch(MONTHS)
   expect(await trainings.innerText()).not.toMatch(PLACES)
-  await page.getByRole('button', { name: 'Supplier trainings, stamp 3, in person. Show details' }).click()
-  const slip = page.getByRole('dialog')
-  await expect(slip.getByRole('heading', { name: 'Supplier training' })).toBeVisible()
-  await expect(slip).toContainText('Stamp 3 of 3')
-  await expect(slip).toContainText('In person')
-  await expect(slip).toContainText('Hannah Kowalski')
-  await expect(slip.getByText('In person, so it counts toward the 4 in-person trainings.')).toBeVisible()
-  expect(await slip.innerText()).not.toMatch(MONTHS)
-  expect(await slip.innerText()).not.toMatch(PLACES)
-  await slip.getByRole('button', { name: 'Close' }).click()
-  await expect(slip).toBeHidden()
+  await expect(trainings.getByRole('img', { name: 'Supplier trainings, stamp 3', exact: true })).toBeVisible()
+  await expect(trainings.getByRole('button')).toHaveCount(0)
+  expect(await trainings.innerText()).not.toMatch(/In person|Virtual/)
+  await trainings.getByRole('img', { name: 'Supplier trainings, stamp 3', exact: true }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
 
   // A full page counts the rest as Also attended: a number, not a list. A
-  // virtual training earns a stamp but doesn't count toward the minimum.
+  // virtual training earns a stamp but doesn't count toward the minimum, and
+  // looks the same as an in-person one: the count line says which counted.
   await page.goto('./#/passport/jordan-hale?page=3')
   const jordans = sheet(page, 'Supplier trainings')
   await expect(jordans.locator('.slot--stamped[data-stamp]')).toHaveCount(4)
   await expect(jordans.locator('.slot--empty')).toHaveCount(0)
   await expect(jordans.locator('.activity__summary')).toHaveText('Also attended 7')
-  await expect(jordans.getByRole('button')).toHaveCount(4)
-  await jordans.getByRole('button', { name: 'Supplier trainings, stamp 2, virtual. Show details' }).click()
-  await expect(slip).toContainText('Stamp 2 of 11')
-  await expect(slip.getByText('A virtual training earns a stamp, but the minimum counts in-person sessions only.')).toBeVisible()
-  await page.keyboard.press('Escape')
-  await expect(slip).toBeHidden()
+  await expect(jordans.getByRole('img', { name: /^Supplier trainings, stamp \d$/ })).toHaveCount(4)
+  await expect(jordans.getByRole('button')).toHaveCount(0)
 
   // The checklist has a row for each minimum, and each row turns to its page.
   await page.goto('./#/passport/hannah-kowalski?page=9')
@@ -272,7 +263,7 @@ test('the demo flow works end to end', async ({ page }, info) => {
     await button.click()
     await expect(page).toHaveURL(new RegExp(`page=${r.page}$`))
     const leaf = sheet(page, r.sheet)
-    await expect(leaf.getByRole('button', { name: r.stamp })).toBeVisible()
+    await expect(leaf.getByRole('img', { name: r.stamp, exact: true })).toBeVisible()
     await expect(leaf.locator('.slot--empty')).toHaveCount(0)
     await expect(leaf.locator('.visa__endorse')).toHaveText(r.endorse)
     await expect(button).toHaveAttribute('aria-disabled', 'true')
@@ -405,7 +396,7 @@ test('the demo flow works end to end', async ({ page }, info) => {
   await recordButton(page, 'Supplier training').click()
   await expect(page).toHaveURL(/clara-dubois\?page=3$/)
   const claras = sheet(page, 'Supplier trainings')
-  await expect(claras.getByRole('button', { name: 'Supplier trainings, stamp 1, in person. Show details' })).toBeVisible()
+  await expect(claras.getByRole('img', { name: 'Supplier trainings, stamp 1', exact: true })).toBeVisible()
   await expect(claras.locator('.visa__endorse')).toHaveText('Stamped. In person 1 of 4. 0 of 6 met.')
   await expect(claras.locator('.slot--empty')).toHaveCount(3)
   await page.goto('./#/passport/clara-dubois?page=2')
@@ -892,8 +883,7 @@ test('the app still works when storage is blocked', async ({ page }) => {
 // Keyboard and screen reader basics. The arrow keys turn pages even after
 // the demo panel's buttons and select, focus never drops to the page body
 // (Open passport, either end of the book, a checklist row, Record, Undo,
-// Escape, a new screen), every screen has its own title, and the slip opens
-// on its title.
+// Escape, a new screen), and every screen has its own title.
 test('keyboard focus stays put and the arrows always turn pages', async ({ page }, info) => {
   const phone = info.project.name.startsWith('phone')
   const lost = () => page.evaluate(() => !document.activeElement || document.activeElement === document.body)
@@ -982,19 +972,13 @@ test('keyboard focus stays put and the arrows always turn pages', async ({ page 
   await expect(page).toHaveTitle('Jordan Hale’s passport · President’s Club 2027')
   await expect(page.locator('#main')).toBeFocused()
 
-  // The slip opens on its heading, so it starts at the top.
-  await page.goto('./#/passport/hannah-kowalski?page=3')
-  await shown(page).getByRole('button', { name: /^Supplier trainings, stamp 1,/ }).click()
-  await expect(page.getByRole('dialog').getByRole('heading', { name: 'Supplier training' })).toBeFocused()
-  await page.keyboard.press('Escape')
-  await expect(page.getByRole('dialog')).toBeHidden()
-
   // Record and Undo keep focus in the panel.
+  await page.goto('./#/passport/hannah-kowalski?page=3')
   await demo(page).click()
   const record = recordButton(page, 'Supplier training')
   await record.focus()
   await page.keyboard.press('Enter')
-  await expect(page.getByRole('button', { name: /^Supplier trainings, stamp 4, in person\./ })).toBeVisible()
+  await expect(page.getByRole('img', { name: 'Supplier trainings, stamp 4', exact: true })).toBeVisible()
   await expect(record).toBeDisabled()
   await expect(record).toBeFocused()
   // A used-up button stays put under Enter, focus included.
@@ -1015,7 +999,7 @@ test('keyboard focus stays put and the arrows always turn pages', async ({ page 
 // across the spread. On a phone (Chrome only, since it needs real touch
 // input), hold, wobble a pixel the way a resting finger does, then drag up:
 // it stays held and the page doesn't scroll. A still tap that's a little
-// slow still opens a stamp.
+// slow just lets go: stamps don't open anything, and the page doesn't turn.
 test('the passport can be picked up and tilted', async ({ page, browserName }, info) => {
   const phone = info.project.name.startsWith('phone')
   test.skip(phone && browserName !== 'chromium', 'real touch input needs Chrome')
@@ -1089,7 +1073,7 @@ test('the passport can be picked up and tilted', async ({ page, browserName }, i
   const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', x = 0, y = 0) =>
     cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] })
   await page.goto('./#/passport/hannah-kowalski?page=3')
-  const slot = shown(page).getByRole('button', { name: /^Supplier trainings, stamp 1,/ })
+  const slot = shown(page).getByRole('img', { name: 'Supplier trainings, stamp 1', exact: true })
   await expect(slot).toBeVisible()
   const box = (await slot.boundingBox())!
   const x = box.x + box.width / 2
@@ -1103,13 +1087,16 @@ test('the passport can be picked up and tilted', async ({ page, browserName }, i
   expect(await page.evaluate(() => window.scrollY)).toBe(0)
   await touch('touchEnd')
   await settled()
-  await expect(page.getByRole('dialog')).toBeHidden()
+  await expect(page).toHaveURL(/page=3$/)
 
   // Lift the finger right after the book is picked up, still without moving.
   await touch('touchStart', x, y)
   await page.waitForFunction(() => document.querySelector('.passport__stage')!.classList.contains('is-held'), null, { polling: 'raf' })
   await touch('touchEnd')
-  await expect(page.getByRole('dialog').getByRole('heading', { name: 'Supplier training' })).toBeVisible()
+  await settled()
+  await expect(stage).not.toHaveClass(/is-held/)
+  await expect(page).toHaveURL(/page=3$/)
+  await expect(page.getByRole('dialog')).toHaveCount(0)
 })
 
 // Phones only. Every page of two passports (the default rep and the new
@@ -1239,7 +1226,7 @@ test('a spread fits a short laptop or projector screen', async ({ page }, info) 
   await expect(where(page)).toHaveText('Pages 3 and 4 of 10')
   await demo(page).click()
   await recordButton(page, 'Supplier training').click()
-  await expect(page.getByRole('button', { name: /^Supplier trainings, stamp 4, in person\./ })).toBeVisible()
+  await expect(page.getByRole('img', { name: 'Supplier trainings, stamp 4', exact: true })).toBeVisible()
   await expect(sheet(page, 'Supplier trainings').locator('.visa__endorse')).toContainText('Stamped')
   await recordButton(page, 'Year-end results').click()
   await expect(where(page)).toHaveText('Pages 7 and 8 of 10')

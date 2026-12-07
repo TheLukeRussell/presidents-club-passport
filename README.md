@@ -138,12 +138,11 @@ The code already turns off autocapture, pageviews, session replay, surveys, heat
 
 ## What PostHog gets
 
-Four events, and nothing until the visitor says yes. Nothing that names a rep is sent: rep IDs in addresses (`#/passport/jo-smith`) become `#/passport/:rep`. Nor does anything say which event or supplier a stamp was for.
+Three events, and nothing until the visitor says yes. Nothing that names a rep is sent: rep IDs in addresses (`#/passport/jo-smith`) become `#/passport/:rep`. Nor does anything say which event or supplier a stamp was for.
 
 | Event | When | Properties |
 |---|---|---|
 | `passport_viewed` | A passport opens (not on every page turn) | `own_passport` (demo only: is it the rep you're viewing as; `null` live, where nobody signs in), `minimums_met`, `stamps_total`, `qualified`, `status`, `opened_on_page` |
-| `stamp_viewed` | A stamp's detail slip opens | `activity_type`, `stamp_number`, `page` |
 | `activity_clicked` | A checklist row is tapped | `activity_type` (`growth_target` for the growth target), `counted`, `minimum`, `met`, `from` |
 | `passport_completed` | Demo only: each time a Record takes a sample rep to all six | `source` = `demo`, `activity_type` |
 

@@ -1,8 +1,8 @@
-// PostHog for the passport: four events, nothing automatic, nothing before
-// consent.
+// PostHog for the passport: three events, nothing automatic, nothing before
+// consent. (Stamps used to open a detail slip, sent as stamp_viewed; they
+// don't open anything now, so there's no such event.)
 //
 //   passport_viewed     a passport opens (once per rep per visit to the screen)
-//   stamp_viewed        a stamp's detail slip opens
 //   activity_clicked    a checklist row is tapped to jump to that activity
 //   passport_completed  the demo only: a Record took a sample rep to all six
 //
@@ -18,7 +18,7 @@ import type { PostHog } from 'posthog-js'
 import { runtime } from '../runtime'
 import { consentNow, onConsentChange } from './consent'
 
-export type PassportEvent = 'passport_viewed' | 'stamp_viewed' | 'activity_clicked' | 'passport_completed'
+export type PassportEvent = 'passport_viewed' | 'activity_clicked' | 'passport_completed'
 type Props = Record<string, string | number | boolean | null>
 
 let posthog: PostHog | null = null
