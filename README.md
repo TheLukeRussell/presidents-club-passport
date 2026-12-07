@@ -169,7 +169,7 @@ It's built into the site, so a change goes live with the next deploy. The file h
 
 ## Demo: year-end results
 
-In the demo panel, **Year-end results** stands in for the end of the year: it seals the rep's quota and brings in their supplier growth target from `src/data/demo-growth-targets.json`, made-up results for the 60 sample reps (Hannah Kowalski, the rep the demo opens as, meets hers). A rep marked not met there gets "Not met this year" on the growth target's page and can't qualify.
+In the demo panel, **Year-end results** stands in for the end of the year: it seals the rep's quota and brings in their supplier growth target from `src/data/demo-growth-targets.json`, made-up results for the 60 sample reps (Hannah Kowalski, the rep the demo opens as, meets hers). A rep marked not met there gets "The supplier growth target wasn’t met this year." on the growth target's page and can't qualify.
 
 ## Running it
 

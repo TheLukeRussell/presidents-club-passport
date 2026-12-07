@@ -136,7 +136,7 @@ export function fakeRow(
     ACTIVITIES.map((activity) => [activity, { activity, stamps: [], counted: 0, minimum: 1, met: false, short: 1, reachable: true }]),
   ) as unknown as RepStats['progress']
   const qualified = met === ACTIVITIES.length
-  const stats: RepStats = { progress, met, total, activitiesDone: activitiesDone || qualified, qualified, outOfReach: [] }
+  const stats: RepStats = { progress, met, total, activitiesDone: activitiesDone || qualified, qualified, outOfReach: [], growthResult: qualified ? true : null }
   return {
     rep: { id: name.toLowerCase(), email: emailOf(name), name, team, start: '' },
     stats,

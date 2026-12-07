@@ -64,10 +64,14 @@ export function columnClashes(header: readonly unknown[]): string[] {
 }
 
 // Activity names as people write them. Checked in order, first match wins.
-// "Supplier growth target" is the growth target; any other growth, like
-// "Sales growth", is the quota.
+// The supplier growth target is anything that says "supplier growth"
+// ("Supplier growth", "Supplier growth target") or says "growth target"
+// without "sales" or "quota" in it ("Growth target", "Growth targets",
+// growth_target). Any other growth ("Sales growth", "Sales growth target",
+// "Quota (growth target)", a bare "Growth") is the sales growth quota, as it
+// always was on the sheet.
 const ACTIVITY_WORDS: [Activity, RegExp][] = [
-  ['growth', /growth[\s_-]*target|supplier[\s_-]*growth/],
+  ['growth', /supplier[\s_-]*growth|^(?!.*(sales|quota)).*growth[\s_-]*target/],
   ['quota', /quota|growth/],
   ['club', /club|express/],
   ['hub', /hub/],

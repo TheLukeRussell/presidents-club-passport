@@ -106,6 +106,9 @@ describe('parseActivity', () => {
     expect(read(['Club Express', 'Express', 'Club Express Spring'])).toEqual(['club', 'club', 'club'])
     expect(read(['Sales growth quota', 'Quota', 'Growth'])).toEqual(['quota', 'quota', 'quota'])
     expect(read(['Supplier growth target', 'Growth target', 'supplier_growth'])).toEqual(['growth', 'growth', 'growth'])
+    expect(read(['growth_target', 'Growth targets', 'Growth target met', 'Supplier growth'])).toEqual(['growth', 'growth', 'growth', 'growth'])
+    // A "growth target" that names sales or the quota is still the quota.
+    expect(read(['Sales growth target', 'Quota (growth target)'])).toEqual(['quota', 'quota'])
   })
 
   it('gives up on anything else', () => {
@@ -208,6 +211,15 @@ describe('toRepRow', () => {
 
 describe('toStampRow', () => {
   const raw = { rep_email: 'Ana@Example.com', activity: 'Supplier training', event: 'Zebra solutions workshop', supplier: 'Zebra', date: '6/17/2027', format: 'In person', location: 'Greenville' }
+
+  // The growth target is a met/not met result, never a stamp, so a Stamps
+  // row for it is refused with the reason rather than read as the quota.
+  it('refuses a supplier growth target as a stamp', () => {
+    expect(toStampRow({ ...raw, activity: 'Supplier growth target', date: '2027-06-30' })).toMatch(/isn’t a stamp/)
+    expect(toStampRow({ ...raw, activity: 'Supplier growth', date: '2027-06-30' })).toMatch(/isn’t a stamp/)
+    // "Sales growth target" names the quota, so it's a quota stamp.
+    expect(toStampRow({ ...raw, activity: 'Sales growth target', date: '2027-06-30' })).toMatchObject({ activity: 'quota' })
+  })
 
   it('tidies a training and keeps its format', () => {
     expect(toStampRow(raw)).toEqual({

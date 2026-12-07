@@ -91,7 +91,10 @@ export function lineMessage(stats: RepStats, ctx: Context): { head: string; sub:
       sub: `Club Express takes both events, and ${missed === 1 ? 'one has' : 'both have'} passed.`,
     }
   }
-  if (stats.outOfReach.length === 1 && stats.outOfReach[0] === 'growth' && ctx.today <= QUOTA_DATE) {
+  // Say why when the growth target is the only thing missing and it was
+  // reported not met, before June 30 or after. Anything else out of reach
+  // once the year has closed gets the general line below.
+  if (stats.outOfReach.length === 1 && stats.outOfReach[0] === 'growth' && stats.growthResult === false) {
     return { head: 'Out of reach this year', sub: 'The supplier growth target came in not met.' }
   }
   if (stats.outOfReach.length) {
@@ -146,10 +149,11 @@ function overall(stats: RepStats): string {
 // there, like an officer's note: what landed, the count on this page, and
 // where that leaves you. No date: the passport only keeps counts.
 // Non-breaking spaces keep "2 of 2" from splitting.
+// The two year-end results only get one once their seal is pressed: a growth
+// target that came in not met has its own line on its page (SealPage).
 export function endorsement(activity: Activity, stats: RepStats): string {
   const p = stats.progress[activity]
-  if (activity === 'quota') return `Sealed. ${overall(stats)}.`
-  if (activity === 'growth') return p.met ? `Sealed. ${overall(stats)}.` : `Not met this year. ${overall(stats)}.`
+  if (activity === 'quota' || activity === 'growth') return `Sealed. ${overall(stats)}.`
   const count = `${COUNT_NAMES[activity]} ${nb(countOf(p))}${p.met ? ', done' : ''}`
   return `Stamped. ${count}. ${overall(stats)}.`
 }

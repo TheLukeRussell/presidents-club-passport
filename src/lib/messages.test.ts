@@ -185,6 +185,11 @@ describe('lineMessage', () => {
       head: 'Out of reach this year',
       sub: 'The supplier growth target came in not met.',
     })
+    // Still the reason after June 30: the line mustn't change for the same result.
+    expect(message(`${DONE}, quota, growth not met`, { today: '2027-07-01' })).toEqual({
+      head: 'Out of reach this year',
+      sub: 'The supplier growth target came in not met.',
+    })
   })
 
   it('says the year closed when the results never came', () => {
@@ -239,7 +244,7 @@ describe('endorsement', () => {
     expect(endorsement('quota', statsOf(ALL))).toBe('Sealed. Qualified for President’s Club.')
     expect(endorsement('growth', statsOf(ALL))).toBe('Sealed. Qualified for President’s Club.')
     expect(endorsement('quota', statsOf('2 fairs, quota'))).toBe('Sealed. 2 of 6 met.')
-    expect(endorsement('growth', statsOf('2 fairs, quota, growth not met'))).toBe('Not met this year. 2 of 6 met.')
+    expect(endorsement('growth', statsOf('2 fairs, quota, growth'))).toBe('Sealed. 3 of 6 met.')
   })
 })
 

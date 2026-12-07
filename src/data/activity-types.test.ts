@@ -97,6 +97,10 @@ describe('activityFor', () => {
     expect(activityFor(row({ activity: 'club', event: 'Regional kickoff', date: '2027-01-12' }))).toMatch(/isn’t either Club Express session/)
   })
 
+  it('refuses the growth target, which is a result, not a stamp', () => {
+    expect(activityFor(row({ activity: 'growth' }))).toMatch(/a result, not a stamp/)
+  })
+
   it('puts every quota under the year’s one quota activity', () => {
     expect(QUOTA_TITLE).toBe(`${FISCAL_YEAR} sales growth quota`)
     expect(activityFor(row({ activity: 'quota', event: 'Sales growth quota', format: '', date: '2027-06-30' }))).toEqual({

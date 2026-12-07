@@ -28,6 +28,10 @@ export interface RepStats {
   activitiesDone: boolean // all four activities, whatever the year-end results
   qualified: boolean // all six
   outOfReach: Activity[]
+  // The supplier growth target as reported: true or false, or null until it
+  // comes in. Progress only says met and reachable, and those can't tell a
+  // reported "not met" from one that never came in once the year has closed.
+  growthResult: boolean | null
 }
 
 // Stamps dated after today haven't happened yet, so they don't count. The
@@ -113,6 +117,7 @@ export function repStats(model: Model, rep: Rep, ctx: Context): RepStats {
     activitiesDone,
     qualified: met === ACTIVITIES.length,
     outOfReach: ACTIVITIES.filter((a) => !progress[a].reachable),
+    growthResult: growth,
   }
 }
 
