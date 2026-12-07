@@ -99,10 +99,10 @@ The dry run reads the database and lists exactly which reps, activities, stamps 
 |---|---|---|
 | `email` | Yes | Lowercased on the way in |
 | `name` | Yes | |
-| `date` | Yes, except growth target | `2026-09-24` or `9/24/2026`. Rows dated after today, or outside FY27, are left out. On a growth-target row it's the day the result was reported, and defaults to today. |
-| `type` | Yes for the quota, the growth target and most Hub courses | `in_person_training`, `virtual_training`, `supplier_fair`, `hub_training`, `club_express`, `quota` or `growth_target`. If it's missing, the importer guesses from clear words in the title ("Fall Supplier Fair" is a fair, "Hub: …" a Hub course, "… workshop" a training) and notes every guess. It never guesses the quota or the growth target. |
+| `date` | Yes, except growth target | `2026-09-24` or `9/24/2026`. Stamp rows dated after today, or outside FY27, are left out. On a growth-target row it's the day the result was reported: it defaults to today and can't be after today, but it isn't held to FY27, since results come in after the year closes. |
+| `type` | Yes for the quota, the growth target and most Hub courses | `in_person_training`, `virtual_training`, `supplier_fair`, `hub_training`, `club_express`, `quota` or `growth_target` ("Supplier growth target" and other spellings with "growth target" or "supplier growth" in them work too; plain "growth" is the quota). If it's missing, the importer guesses from clear words in the title ("Fall Supplier Fair" is a fair, "Hub: …" a Hub course, "… workshop" a training) and notes every guess. It never guesses the quota or the growth target. |
 | `title` (or `Activity title`) | Yes, except quota and growth target | The event or course |
-| `met` | Growth-target rows only | `true` or `false` (`yes` and `no` work too) |
+| `met` | Growth-target rows | `true` or `false` (`yes` and `no` work too). A quota row means the quota was met, so leave out reps who missed it: a quota row that says not met is left out. |
 | `format` | Yes for trainings to count | `In person` or `Virtual`. A training with no format, and no `in_person_training` type, is stored as virtual and won't count toward the in-person four. |
 | `team`, `company`, `supplier`, `location` | No | |
 
@@ -110,7 +110,7 @@ The dry run reads the database and lists exactly which reps, activities, stamps 
 
 Club Express rows have to be one of the two sessions in `src/config.ts`, dated that day. A Hub course is one activity however many days people finish it on. Quota rows are stored as set by an admin.
 
-**Supplier growth targets** come once, at year end, as one row per rep with `type` = `growth_target` and `met` = `true` or `false`. Each rep has one result, and the latest report wins: a later file saying not met takes the target away from a rep who had it, and the dry run flags every such change with `!!`. Until a rep's result comes in, their passport shows it as due June 30, like the quota.
+**Supplier growth targets** come once, at year end, as one row per rep with `type` = `growth_target` and `met` = `true` or `false`. Each rep has one result, and the latest report wins: the one with the latest `date`, and on the same day the later file. So a newer report saying not met takes the target away from a rep who had it, and the dry run lists every such rep under a `!!` warning. A report dated before the one already in is left as it is, so re-running an old file can't undo a correction. Until a rep's result comes in, their passport shows it as due June 30, like the quota.
 
 ### 7. Link Supabase in PostHog
 

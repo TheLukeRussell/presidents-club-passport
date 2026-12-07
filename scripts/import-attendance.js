@@ -11,9 +11,11 @@
 // updates a rep's name, team or company when the CSV has a different value.
 // Running the same file twice adds nothing the second time.
 //
-// Growth-target rows are the one thing it changes rather than adds: the
-// latest report wins, so a row saying not met takes the target away from a
-// rep who had it. The dry run lists every such change with a !! warning.
+// Growth-target results can change too. The latest report wins (the latest
+// date, and on the same day the later file), so a row saying not met takes
+// the target away from a rep who had it. The dry run lists each of those, in
+// full, under a !! warning. A result reported before the one already in is
+// left as it is, so re-running an old file can't undo a correction.
 //
 // It needs SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in a .env file at the
 // repo root (copy .env.example). The service role key can do anything in the
@@ -30,7 +32,8 @@
 //                              be. The quota and the growth target are never guessed.
 //   title                      the event or course ("Activity title" works too).
 //                              Not needed for a quota or growth_target row.
-//   met                        growth_target rows only: true or false (yes/no works)
+//   met                        growth_target rows: true or false (yes/no works).
+//                              A quota row means met; one that says not met is left out.
 //   team, company, supplier, format, location    optional
 //
 // Real attendance has real names and emails in it, and *.csv is gitignored,
@@ -160,7 +163,7 @@ async function currentState(emails) {
   const growth = []
   for (const part of chunks(reps.map((r) => r.id))) {
     stamps.push(...(await all(() => db.from('stamps').select('rep_id, activity_id').in('rep_id', part).order('id'), 'Reading stamps')))
-    growth.push(...(await all(() => db.from('growth_targets').select('rep_id, met').in('rep_id', part).order('rep_id'), 'Reading growth targets')))
+    growth.push(...(await all(() => db.from('growth_targets').select('rep_id, met, reported_on').in('rep_id', part).order('rep_id'), 'Reading growth targets')))
   }
   return { reps, activities, stamps, growth }
 }
@@ -168,6 +171,8 @@ async function currentState(emails) {
 // Printing ------------------------------------------------------------------------
 
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
+// Long lists stop at 25 lines, with a count of the rest. Pass Infinity for a
+// list that must be read in full before --apply.
 const show = (label, lines, limit = 25) => {
   if (!lines.length) return
   console.log(`\n${label}`)
@@ -229,8 +234,11 @@ show(
 )
 show('Growth-target results:', plan.growth.map((g) => `${g.was === null ? '+' : '~'} ${g.email}  ${g.was === null ? '' : `${metWord(g.was)} → `}${metWord(g.met)}  (reported ${g.reported_on})`))
 show('Also:', plan.notes)
+// Every rep losing the target is listed, however long the list: these are
+// the changes that hurt, and the list above can stop at 25.
 if (takenAway.length) {
-  console.log(`\n!! ${plural(takenAway.length, 'rep')} had the growth target and this file says not met, so --apply takes it away (the latest report wins). Check the list above before applying.`)
+  console.log(`\n!! ${plural(takenAway.length, 'rep')} had the growth target and this file says not met, so --apply takes it away (the latest report wins). Check each one before applying:`)
+  show('!! Growth targets this file takes away:', takenAway.map((g) => `!! ${g.email}  met → not met  (reported ${g.reported_on})`), Infinity)
 }
 
 if (planIsEmpty(plan)) {

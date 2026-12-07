@@ -84,7 +84,7 @@ describe('readAttendance', () => {
         ['a@', 'A', '', '', 'supplier_fair', 'Fall Supplier Fair', '', '', '', '2026-09-24'],
         ['jo smith@example.com', 'Jo', '', '', 'supplier_fair', 'Fall Supplier Fair', '', '', '', '2026-09-24'],
         ['@example.com', 'X', '', '', 'supplier_fair', 'Fall Supplier Fair', '', '', '', '2026-09-24'],
-        // Ones Supabase Auth would refuse when the importer makes the account.
+        // Ones the reps table's own check would take, but no one can have as an address.
         ['jo@example.com;', 'Jo', '', '', 'supplier_fair', 'Fall Supplier Fair', '', '', '', '2026-09-24'],
         ['jo@example.com.', 'Jo', '', '', 'supplier_fair', 'Fall Supplier Fair', '', '', '', '2026-09-24'],
         ['josé@example.com', 'José', '', '', 'supplier_fair', 'Fall Supplier Fair', '', '', '', '2026-09-24'],
@@ -342,7 +342,7 @@ describe('growth targets', () => {
     expect(read.rows.map((r) => r.activity.type)).toEqual(['quota'])
   })
 
-  it('keeps one result per rep in a file, the first, and says so when a later one disagrees', () => {
+  it('keeps one result per rep in a file, the first on the same day, and says so when a later one disagrees', () => {
     const read = readAttendance(
       growthCsv(
         ['ana@example.com', 'Ana Lee', 'POSB', 'growth_target', 'yes', ''],
@@ -354,7 +354,93 @@ describe('growth targets', () => {
     expect(read.growth.map((g) => [g.line, g.met])).toEqual([[2, true]])
     expect(read.skipped).toEqual([
       'Row 3: ana@example.com already has a growth-target result on row 2',
-      'Row 4: says not met, but row 2 says met for ana@example.com, so row 2 is used. Keep one result per rep in a file.',
+      'Row 4: says not met, but row 2 says met for ana@example.com on the same day, so row 2 is used. Keep one result per rep in a file.',
+    ])
+  })
+
+  // Every spelling lib/sheet.ts reads as the growth target is a result. If
+  // one slipped through to the stamp path it would come back as the quota,
+  // sealing it even for a "not met", and no later import could take it back.
+  it('reads every growth-target spelling as a result, never as the quota', () => {
+    const spellings = ['Growth targets', 'Supplier growth', 'Growth target met', 'Supplier growth target (FY27)', 'supplier_growth', 'GROWTH TARGET']
+    const read = readAttendance(
+      growthCsv(...spellings.map((type, i) => [`r${i}@example.com`, `Rep ${i}`, 'POSB', type, 'no', '2026-11-20'])),
+      TODAY,
+    )
+    expect(read.skipped).toEqual([])
+    expect(read.rows).toEqual([])
+    expect(read.growth.map((g) => g.met)).toEqual(spellings.map(() => false))
+  })
+
+  it('reads the met column under any of its header spellings', () => {
+    for (const header of ['Met', 'Target met', 'Growth target met', 'Achieved', 'Attained', 'Hit target', 'Result']) {
+      const read = readAttendance([['Email', 'Name', 'Type', header], ['ana@example.com', 'Ana Lee', 'growth_target', 'yes']], TODAY)
+      expect(read.growth.map((g) => g.met), header).toEqual([true])
+    }
+  })
+
+  it('leaves out a quota row that says not met, rather than seal it', () => {
+    const read = readAttendance(
+      growthCsv(
+        ['ana@example.com', 'Ana Lee', 'POSB', 'quota', 'no', '2026-11-20'],
+        ['ben@example.com', 'Ben Cho', 'NetSec', 'quota', 'yes', '2026-11-20'],
+        ['cy@example.com', 'Cy Park', 'POSB', 'quota', '', '2026-11-20'],
+      ),
+      TODAY,
+    )
+    expect(read.skipped).toEqual([expect.stringMatching(/^Row 2: a quota row that says not met, so it’s left out/)])
+    expect(read.rows.map((r) => [r.email, r.activity.type])).toEqual([
+      ['ben@example.com', 'quota'],
+      ['cy@example.com', 'quota'],
+    ])
+  })
+
+  it('uses the latest-dated result in a file, wherever it sits', () => {
+    const read = readAttendance(
+      growthCsv(
+        ['ana@example.com', 'Ana Lee', 'POSB', 'growth_target', 'yes', '2026-11-02'],
+        ['ana@example.com', 'Ana Lee', 'POSB', 'growth_target', 'no', '2026-11-10'],
+        ['ben@example.com', 'Ben Cho', 'NetSec', 'growth_target', 'no', '2026-11-10'],
+        ['ben@example.com', 'Ben Cho', 'NetSec', 'growth_target', 'yes', '2026-11-02'],
+      ),
+      TODAY,
+    )
+    expect(read.growth.map((g) => [g.email, g.met, g.reported_on])).toEqual([
+      ['ana@example.com', false, '2026-11-10'],
+      ['ben@example.com', false, '2026-11-10'],
+    ])
+    expect(read.skipped).toEqual([
+      'Row 2: ana@example.com has a later growth-target result on row 3 (reported 2026-11-10), so that one is used',
+      'Row 5: reported 2026-11-02, before row 4’s 2026-11-10 result for ben@example.com, so row 4 is used',
+    ])
+  })
+
+  it('never lets an older report replace a newer one already in', () => {
+    const read = readAttendance(
+      growthCsv(
+        ['ana@example.com', 'Ana Lee', 'POSB', 'growth_target', 'yes', '2027-07-02'],
+        ['ben@example.com', 'Ben Cho', 'NetSec', 'growth_target', 'no', '2027-07-10'],
+      ),
+      '2027-07-20',
+    )
+    const state: CurrentState = {
+      reps: [
+        { id: 'r1', email: 'ana@example.com', name: 'Ana Lee', team: 'POSB', company: null },
+        { id: 'r2', email: 'ben@example.com', name: 'Ben Cho', team: 'NetSec', company: null },
+      ],
+      activities: [],
+      stamps: [],
+      growth: [
+        // Ana's was corrected to not met on the 10th; the file is the old one.
+        { rep_id: 'r1', met: false, reported_on: '2027-07-10' },
+        // Ben's same-day report changes, since the later file wins that day.
+        { rep_id: 'r2', met: true, reported_on: '2027-07-10' },
+      ],
+    }
+    const plan = planImport(read.rows, read.growth, state)
+    expect(plan.growth).toEqual([{ email: 'ben@example.com', met: false, reported_on: '2027-07-10', was: true }])
+    expect(plan.notes).toEqual([
+      'Row 2: ana@example.com’s growth target was reported 2027-07-02, before the 2027-07-10 result already in (not met), so it’s left as it is',
     ])
   })
 
@@ -377,9 +463,9 @@ describe('growth targets', () => {
       activities: [],
       stamps: [],
       growth: [
-        { rep_id: 'r1', met: true },
-        { rep_id: 'r2', met: false },
-        { rep_id: 'r3', met: true },
+        { rep_id: 'r1', met: true, reported_on: '2027-07-01' },
+        { rep_id: 'r2', met: false, reported_on: '2027-07-01' },
+        { rep_id: 'r3', met: true, reported_on: '2027-07-01' },
       ],
     }
     const plan = planImport(read.rows, read.growth, state)
@@ -397,10 +483,10 @@ describe('growth targets', () => {
       ...state,
       reps: [...state.reps, { id: 'r4', email: 'dee@example.com', name: 'Dee Fox', team: 'POSB', company: null }],
       growth: [
-        { rep_id: 'r1', met: false },
-        { rep_id: 'r2', met: true },
-        { rep_id: 'r3', met: true },
-        { rep_id: 'r4', met: true },
+        { rep_id: 'r1', met: false, reported_on: '2027-07-02' },
+        { rep_id: 'r2', met: true, reported_on: '2027-07-02' },
+        { rep_id: 'r3', met: true, reported_on: '2027-07-01' },
+        { rep_id: 'r4', met: true, reported_on: '2027-07-02' },
       ],
     }
     expect(planIsEmpty(planImport(read.rows, read.growth, after))).toBe(true)

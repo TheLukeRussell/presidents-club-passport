@@ -10,8 +10,11 @@
 //
 // A supplier growth-target row is different: it's a yes or no from an
 // outside report, not a stamp for an event. It needs a met column, and the
-// latest report wins, so a row that says not met takes the target away from
-// a rep who had it. That's an update, never a delete.
+// latest report wins: the one with the latest date, and on the same day the
+// later file. So a row that says not met takes the target away from a rep
+// who had it. That's an update, never a delete. An older report than the
+// one already in is left out, so re-running last month's file can't undo a
+// correction.
 //
 // Imports carry .ts extensions so the Node script can load this directly.
 
@@ -103,9 +106,14 @@ const TITLE_WORDS: [Exclude<Activity, 'quota'>, RegExp][] = [
 const typeFromTitle = (title: string) => TITLE_WORDS.find(([, words]) => words.test(title))?.[0] ?? null
 
 // The type that marks a supplier growth-target result: growth_target,
-// "Growth target" or "Supplier growth target". Checked before the stamp
-// types, because plain "growth" (as in sales growth) means the quota.
+// "Growth target", "Supplier growth target", or any other spelling
+// lib/sheet.ts reads as the growth target ("Supplier growth", "Growth
+// targets", "Growth target met"). Checked before the stamp types, for two
+// reasons: plain "growth" (as in sales growth) means the quota, and a growth
+// spelling that slipped through to the stamp path would come back from
+// toStampRow as a quota stamp, which no later import can take back.
 const GROWTH_TYPE = /^(supplier[\s_-]*)?growth[\s_-]*target$/i
+const isGrowthType = (typed: string) => typed !== '' && (GROWTH_TYPE.test(typed) || parseActivity(typed) === 'growth')
 
 // The database's two training types already say in person or virtual.
 function formatFromType(typed: string): TrainingFormat | '' {
@@ -127,7 +135,8 @@ export function readAttendance(grid: readonly (readonly unknown[])[], today: str
   const notes: string[] = []
   const rows: AttendanceRow[] = []
   const growth: GrowthRow[] = []
-  // The first growth-target row for each email, by line.
+  // The growth-target row used for each email so far: the latest reported,
+  // and the first of those on the same day.
   const seenGrowth = new Map<string, GrowthRow>()
   let inferred = 0
   let virtualByDefault = 0
@@ -168,7 +177,7 @@ export function readAttendance(grid: readonly (readonly unknown[])[], today: str
 
     // A growth-target result: a met column, and an optional date for when it
     // was reported. No title, supplier or place.
-    if (GROWTH_TYPE.test(typed)) {
+    if (isGrowthType(typed)) {
       const met = parseMet(raw.met)
       if (met === null) {
         skipped.push(`${at}: a growth_target row needs met set to true or false (got “${text(raw.met)}”)`)
@@ -185,22 +194,39 @@ export function readAttendance(grid: readonly (readonly unknown[])[], today: str
         continue
       }
       const who = settleRep(rep, raw, line, at)
+      const row: GrowthRow = { line, email: rep.rep_email, ...who, met, reported_on: reported }
       const earlier = seenGrowth.get(rep.rep_email)
+      if (earlier && reported > earlier.reported_on) {
+        // A later report in the same file is the latest one, so it's used
+        // and the earlier row is the one left out.
+        skipped.push(`Row ${earlier.line}: ${rep.rep_email} has a later growth-target result on row ${line} (reported ${reported}), so that one is used`)
+        growth[growth.indexOf(earlier)] = row
+        seenGrowth.set(rep.rep_email, row)
+        continue
+      }
       if (earlier) {
         skipped.push(
-          earlier.met === met
-            ? `${at}: ${rep.rep_email} already has a growth-target result on row ${earlier.line}`
-            : `${at}: says ${met ? 'met' : 'not met'}, but row ${earlier.line} says ${earlier.met ? 'met' : 'not met'} for ${rep.rep_email}, so row ${earlier.line} is used. Keep one result per rep in a file.`,
+          reported < earlier.reported_on
+            ? `${at}: reported ${reported}, before row ${earlier.line}’s ${earlier.reported_on} result for ${rep.rep_email}, so row ${earlier.line} is used`
+            : earlier.met === met
+              ? `${at}: ${rep.rep_email} already has a growth-target result on row ${earlier.line}`
+              : `${at}: says ${met ? 'met' : 'not met'}, but row ${earlier.line} says ${earlier.met ? 'met' : 'not met'} for ${rep.rep_email} on the same day, so row ${earlier.line} is used. Keep one result per rep in a file.`,
         )
         continue
       }
-      const row: GrowthRow = { line, email: rep.rep_email, ...who, met, reported_on: reported }
       seenGrowth.set(rep.rep_email, row)
       growth.push(row)
       continue
     }
 
     const kind = typed ? parseActivity(typed) : typeFromTitle(title)
+    // Can't happen while isGrowthType above uses the same parser, but if the
+    // two ever drift apart, leave the row out rather than let toStampRow
+    // turn it into the quota.
+    if (kind === 'growth') {
+      skipped.push(`${at}: “${typed}” reads as the growth target, but not as a growth_target row, so it’s left out. Use type growth_target.`)
+      continue
+    }
     if (!kind) {
       skipped.push(
         typed
@@ -222,6 +248,13 @@ export function readAttendance(grid: readonly (readonly unknown[])[], today: str
     const fromColumn = parseFormat(raw.format)
     if (kind === 'training' && fromType && fromColumn && fromType !== fromColumn) {
       skipped.push(`${at}: the type says ${fromType} but the format says ${fromColumn}, so it’s left out. Fix one of them.`)
+      continue
+    }
+    // A quota row means the quota was met: the stamp is the seal. One that
+    // says not met contradicts itself, and stamping it would hand that rep
+    // the seal for good, so it's left out instead.
+    if (kind === 'quota' && parseMet(raw.met) === false) {
+      skipped.push(`${at}: a quota row that says not met, so it’s left out. A quota row means the quota was met; leave out reps who missed it.`)
       continue
     }
     const format = kind === 'training' ? fromType || fromColumn : ''
@@ -330,7 +363,7 @@ export interface CurrentState {
   reps: CurrentRep[]
   activities: CurrentActivity[]
   stamps: { rep_id: string; activity_id: string }[]
-  growth: { rep_id: string; met: boolean }[]
+  growth: { rep_id: string; met: boolean; reported_on: string }[]
 }
 
 export interface RepChange {
@@ -379,7 +412,7 @@ export interface Plan {
 export function planImport(rows: AttendanceRow[], growthRows: GrowthRow[], current: CurrentState): Plan {
   const notes: string[] = []
   const repByEmail = new Map(current.reps.map((r) => [r.email, r]))
-  const growthByRep = new Map(current.growth.map((g) => [g.rep_id, g.met]))
+  const growthByRep = new Map(current.growth.map((g) => [g.rep_id, g]))
   const activityByLoose = new Map(current.activities.map((a) => [looseKey(a), a]))
   const haveStamp = new Set(current.stamps.map((s) => `${s.rep_id}|${s.activity_id}`))
 
@@ -448,13 +481,21 @@ export function planImport(rows: AttendanceRow[], growthRows: GrowthRow[], curre
     })
   }
 
-  // Growth targets: the latest report wins, so a different result replaces
-  // the one there. The same result again changes nothing.
+  // Growth targets: the latest report wins. A result reported before the
+  // one already in is older news, so it's left as it is (with a note), and
+  // re-running an old file can't undo a correction. Otherwise a different
+  // result replaces the one there, and the same result again changes
+  // nothing.
   const growth: GrowthChange[] = []
   let sameGrowth = 0
   for (const row of growthRows) {
     const rep = repByEmail.get(row.email)
-    const was = rep ? (growthByRep.get(rep.id) ?? null) : null
+    const stored = rep ? growthByRep.get(rep.id) : undefined
+    if (stored && row.reported_on < stored.reported_on) {
+      notes.push(`Row ${row.line}: ${row.email}’s growth target was reported ${row.reported_on}, before the ${stored.reported_on} result already in (${stored.met ? 'met' : 'not met'}), so it’s left as it is`)
+      continue
+    }
+    const was = stored ? stored.met : null
     if (was === row.met) sameGrowth += 1
     else growth.push({ email: row.email, met: row.met, reported_on: row.reported_on, was })
   }
