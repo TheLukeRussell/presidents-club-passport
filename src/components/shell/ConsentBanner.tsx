@@ -73,8 +73,11 @@ export function ConsentBanner() {
               Help improve the passport?
             </h2>
             <p>
-              With your OK, the passport counts which pages and stamps get opened, so we can see what’s useful. It stores an anonymous ID in this
-              browser and never knows who you are. Nothing is used for ads.
+              {/* Only what's true whatever PostHog's project settings are:
+                  PostHog keeps a visitor's IP address unless "Discard
+                  client IP data" is on, so this doesn't promise more. */}
+              With your OK, the passport counts which pages and stamps get opened, so we can see what’s useful. It stores a random ID in this
+              browser, and never your name or email. Nothing is used for ads.
             </p>
           </div>
           <div className="consent__actions">

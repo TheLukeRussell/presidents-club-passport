@@ -243,8 +243,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
             ...qualified.map((email) => landingKey(email, 'qualified')),
           ]),
       )
-      // The demo's version of passport_completed: a Record that took someone
-      // to all six. Sample reps only, so nothing about who.
+      // passport_completed, demo only: once for each sample rep this Record
+      // takes to all six. The live passport never sends it; who qualified
+      // comes from Supabase. Sample reps only, so nothing about who.
       for (let i = 0; i < qualified.length; i++) track('passport_completed', { source: 'demo', activity_type: analyticsType(activity, 'in person') })
       setUndo(null)
       setSaved((s) => ({

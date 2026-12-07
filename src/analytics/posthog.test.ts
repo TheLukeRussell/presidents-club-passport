@@ -1,5 +1,6 @@
 // The clean-up every event goes through before it reaches PostHog: rep IDs
-// (made from names) out of addresses, and the one-time sign-in code too.
+// (made from names) out of addresses, and a stray ?code= from an old sign-in
+// link too.
 
 import { describe, expect, it } from 'vitest'
 import { scrubEvent, scrubUrl } from './posthog'
@@ -10,6 +11,17 @@ describe('scrubUrl', () => {
   it('swaps the rep in a passport route for :rep and keeps the page', () => {
     expect(scrubUrl(`${SITE}#/passport/hannah-kowalski?page=3`)).toBe(`${SITE}#/passport/:rep?page=3`)
     expect(scrubUrl(`${SITE}#/passport/jo-smith`)).toBe(`${SITE}#/passport/:rep`)
+  })
+
+  // The router matches routes whatever their case, adds a missing slash and
+  // decodes %-escapes, so all of these open a passport and must lose the rep.
+  it('swaps the rep however the passport route was typed', () => {
+    for (const hash of ['#/Passport/pat-rivera', '#/PASSPORT/pat-rivera?page=2', '#passport/pat-rivera', '#/%70assport/pat-rivera', '#//passport//pat-rivera/']) {
+      const scrubbed = String(scrubUrl(`${SITE}${hash}`))
+      expect(scrubbed, hash).toContain(':rep')
+      expect(scrubbed, hash).not.toContain('pat-rivera')
+    }
+    expect(scrubUrl('#passport/pat-rivera')).toBe('#/passport/:rep')
   })
 
   it('drops a sign-in code and keeps everything else', () => {

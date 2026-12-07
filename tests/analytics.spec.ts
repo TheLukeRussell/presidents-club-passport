@@ -137,6 +137,30 @@ test('the growth target row on the checklist is tracked as its own activity', as
   expect(posthog.named('activity_clicked')[0].properties).toMatchObject({ activity_type: 'growth_target', minimum: 1, from: 'checklist' })
 })
 
+// The demo sends passport_completed when a Record takes a sample rep to all
+// six, the growth target included. Hannah's comes in met
+// (src/data/demo-growth-targets.json), so Year-end results finishes her.
+test('the demo sends passport_completed when a Record takes a sample rep to all six', async ({ page }) => {
+  await demoWithPostHog(page)
+  await consentGiven(page)
+  const posthog = await fakePostHog(page)
+  await page.goto('./#/passport/hannah-kowalski?page=2')
+  await page.getByRole('button', { name: 'Demo', exact: true }).click()
+  const record = (name: string) => page.getByRole('button', { name, exact: true })
+  for (const name of ['Supplier training', 'Supplier fair', 'Hub course', 'Club Express']) {
+    await record(name).click()
+    await expect(record(name)).toHaveAttribute('aria-disabled', 'true')
+  }
+  // Nobody is done before the year-end results.
+  expect(posthog.named('passport_completed')).toEqual([])
+  await record('Year-end results').click()
+  await expect.poll(() => posthog.named('passport_completed').length, { timeout: 15_000 }).toBeGreaterThan(0)
+  for (const e of posthog.named('passport_completed')) {
+    expect(e.properties).toMatchObject({ source: 'demo', activity_type: 'quota', app_mode: 'demo' })
+  }
+  for (const e of posthog.events) anonymous(e.raw)
+})
+
 test('the live passport is anonymous: no identify, no sign-in, and no rep in the address', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-12-07T15:00:00'))
   await consentGiven(page)

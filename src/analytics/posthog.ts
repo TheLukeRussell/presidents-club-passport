@@ -25,17 +25,22 @@ let posthog: PostHog | null = null
 let starting: Promise<PostHog | null> | null = null
 
 // Rep IDs in the address are made from their names (#/passport/hannah-kowalski),
-// so they don't go to PostHog: the rep part becomes :rep. A stray ?code= (an
-// old sign-in link) is dropped too.
+// so they don't go to PostHog: the part after the route's name becomes :rep.
+// That's done for any route with a second part, however the address was
+// typed, because the router opens #/Passport/..., #passport/... and
+// %-encoded spellings too, and the slug would otherwise ride along on every
+// event in the session. Only the passport route has a second part, so
+// nothing else changes. A stray ?code= (an old sign-in link) is dropped too.
+const HASH_ROUTE = /#\/*([^/?#]+)\/+[^/?#]+/
 export function scrubUrl(value: unknown): unknown {
   if (typeof value !== 'string' || !value) return value
   try {
     const url = new URL(value)
     url.searchParams.delete('code')
-    url.hash = url.hash.replace(/^#\/passport\/[^/?#]+/, '#/passport/:rep')
+    url.hash = url.hash.replace(HASH_ROUTE, '#/$1/:rep')
     return url.toString()
   } catch {
-    return value.replace(/#\/passport\/[^/?#]+/, '#/passport/:rep').replace(/([?&])code=[^&#]*&?/, '$1')
+    return value.replace(HASH_ROUTE, '#/$1/:rep').replace(/([?&])code=[^&#]*&?/, '$1')
   }
 }
 
@@ -43,7 +48,7 @@ export function scrubUrl(value: unknown): unknown {
 // several names ($current_url, $session_entry_url, $initial_current_url,
 // $referrer, and more in newer versions), so rather than keep a list, every
 // value that's an address or carries a passport route is cleaned.
-const looksLikeAddress = (value: string) => /^https?:\/\//.test(value) || value.includes('#/passport/')
+const looksLikeAddress = (value: string) => /^https?:\/\//.test(value) || HASH_ROUTE.test(value)
 export function scrubEvent<T extends { properties?: Record<string, unknown>; $set?: Record<string, unknown>; $set_once?: Record<string, unknown> } | null>(event: T): T {
   if (!event) return event
   for (const bag of [event.properties, event.$set, event.$set_once]) {

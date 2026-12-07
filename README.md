@@ -131,7 +131,7 @@ PostHog reads the passport data through `posthog_reader`, a login that can only 
 ### Recommended PostHog project settings
 
 - **Drop other sites' events.** The project key is public by design, and PostHog accepts events from anywhere that has it. Authorized URLs don't stop that. A **Drop events** transformation (Data pipelines, Transformations) that drops anything whose `$host` isn't `thelukerussell.github.io` keeps the data clean.
-- **Discard client IP data**, in project settings, if you don't want visitors' IP addresses stored.
+- **Discard client IP data**, in project settings. Turn it on: without it PostHog stores each visitor's IP address with their events, and posthog-js has no switch to stop that from the browser. The cookie banner only promises a random ID and never a name or email, so it stays true either way, but there's no reason to keep IP addresses.
 - **Billing limit.** Limits are set per product for the whole organization, so an org admin should set one.
 
 The code already turns off autocapture, pageviews, session replay, surveys, heatmaps, feature flags and outside scripts, whatever the project's own settings say.
