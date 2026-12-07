@@ -1,6 +1,6 @@
 # President's Club Passport (demo)
 
-Qualifying for President's Club in FY27 takes five things: four in-person supplier trainings, two supplier fairs, two Hub courses, both Club Express events and your sales growth quota. Reps need to know where they stand, and leadership needs one place to see everybody. This is a clickable mockup of how I want that to work: a passport for every rep with a stamp for everything they've done, and a standings board for the whole team.
+Qualifying for President's Club in FY27 takes six things: four in-person supplier trainings, two supplier fairs, two Hub courses, both Club Express events, your sales growth quota and your supplier growth target. Reps need to know where they stand, and leadership needs one place to see everybody. This is a clickable mockup of how I want that to work: a passport for every rep with a stamp for everything they've done, and a standings board for the whole team.
 
 Out of the box it runs on sample data. There's no login and no backend, and every name and number is made up. It's branded ScanSource (the logo up top and in gold on the back cover, brand colors and type on the pages and the standings). The covers are navy leather with gold foil instead of brand colors, because that's what a passport looks like.
 
@@ -8,17 +8,17 @@ Live demo: https://thelukerussell.github.io/presidents-club-passport/
 
 ## Supabase and PostHog (proof of concept)
 
-The same site can also run as the real thing: reps sign in with their email, and each one sees their own passport, read from Supabase. PostHog counts how it gets used, once someone says yes to cookies. Which one you get depends on `public/config.js`:
+The same site can also run as the real thing, read from Supabase. PostHog counts how it gets used, once someone says yes to cookies. Which one you get depends on `public/config.js`:
 
 | `config.js` | What runs |
 |---|---|
 | Blank (as committed) | The demo, exactly as before: sample data, the demo panel, standings. |
-| Supabase filled in | The live passport: sign in, your own stamps, today's real date (Eastern time). |
+| Supabase filled in | The live passport: public, every rep's passport and the standings, today's real date (Eastern time). |
 | Supabase filled in, and `?demo` in the address | The demo again, for showing people how it works. |
 
 PostHog is separate. It's on whenever `config.js` has its key, in either mode, and still sends nothing until the visitor agrees.
 
-In the live passport a rep can only ever read their own stamps, so it leaves out what needs everyone's data: the standings board, the rank on the data page and "N reps were there". Those stay in the demo for now.
+The live passport is public: nobody signs in, and anyone with the link can open any rep's passport and the standings. What it shows is counts only, live and in the demo: how many of each kind of stamp a rep has, and whether their quota and supplier growth target came in. Never an event's name, a supplier, a place or a date. Supabase keeps those, so every stamp can still be traced back to the event it came from, but the browser can't read them. It opens on the last passport opened in that browser, or on the standings the first time.
 
 `config.js` stays blank in the repo. The GitHub Pages deploy fills it in from the repository's secrets, so the keys never sit in git. Both keys still reach every visitor's browser, which is how they're meant to be used: Supabase's anon key is protected by row-level security, and PostHog's project key can only send events.
 
@@ -38,10 +38,10 @@ The five files in `supabase/migrations` create everything, in order. They only c
 
 | File | Creates |
 |---|---|
-| `…190000_create_passport_tables.sql` | `reps`, `activities`, `stamps`, and two checks: quota stamps are set by an admin, and no stamp is dated before its event |
-| `…190100_lock_down_passport_access.sql` | Row-level security. Signed out: nothing. Signed in and on the roster: your own rep row and stamps, plus the activity list. No writes from the browser. The service role can read, add and update, but not delete. |
-| `…190200_create_rep_progress_view.sql` | `rep_progress`: each rep's count per type vs the minimum, minimums met, `completion_percent`, `qualified` |
-| `…190300_link_sign_ins_to_reps.sql` | Links a confirmed Supabase sign-in to its rep row by email, plus an optional roster-only sign-up hook |
+| `…190000_create_passport_tables.sql` | `reps`, `activities`, `stamps` and `growth_targets`, and the rules every stamp follows: quota stamps are set by an admin, and no stamp is dated before its event or after today |
+| `…190100_lock_down_passport_access.sql` | Row-level security. Anyone can read a rep's slug, name and team, which kind of activity each stamp is for, and whether a rep met their growth target. Nothing else: no emails, event names, suppliers, places or dates. No writes from the browser. The service role can read, add and update, but not delete. |
+| `…190200_create_rep_progress_view.sql` | `rep_progress`: each rep's count per type vs the minimum, the growth target, minimums met (0 to 6), `completion_percent`, `qualified`. For PostHog and the service role, not the browser. |
+| `…190300_create_passport_counts_view.sql` | `passport_counts`: what the public passport reads. One row per rep with their slug, name, team, a count for each kind of stamp, and `growth_target_met` |
 | `…190400_create_posthog_reader.sql` | The `posthog_reader` login and the `posthog` schema it reads (no password set) |
 
 Easiest: open the project's **SQL Editor**, paste each file in order and run it.
@@ -60,30 +60,13 @@ npx supabase db push       # applies supabase/migrations
 
 To regenerate it from the sample data: `npm run seed`. That only writes the file. To load it, paste it into the SQL Editor and run it, once the migrations are in. Skip this on a project that will hold real reps.
 
-The sample stamps run from July 2026 to June 2027: 353 of the 605 are dated after November 24, 2026. The live passport and `rep_progress` only count stamps dated today or earlier, so more of them count as the year goes on. A PostHog insight built straight on `posthog.stamps` sees them all, so filter on `earned_at` up to today there.
+The sample stamps run from July 2026 to June 2027, and the database refuses a stamp dated after today, so only the ones whose day has come go in. Run the seed again later and the rest arrive as their days come round. It has no supplier growth-target results: those only come once the year closes.
 
-### 4. Set up sign-in
+### 4. Turn off sign-ups
 
-In the Supabase dashboard, under **Authentication**:
+The passport never signs anyone in, so nobody needs an account. In the Supabase dashboard, under **Authentication, Sign In / Providers**, turn **Allow new users to sign up** off. A signed-in account couldn't read or change any more than a visitor can, but there's no reason to let anyone make one.
 
-1. **URL Configuration.** Set the Site URL to `https://thelukerussell.github.io/presidents-club-passport/`. Add these Redirect URLs:
-   - `https://thelukerussell.github.io/presidents-club-passport/`
-   - `https://thelukerussell.github.io/presidents-club-passport/**`
-   - `http://localhost:5173/presidents-club-passport/**` (the dev server)
-   - `http://localhost:5175/presidents-club-passport/**` (the browser tests)
-2. **Emails (templates).** In **Magic Link**, add the 6-digit code next to the link, for example `Or type this code: {{ .Token }}`. The code matters because a link only works in the browser that asked for it, and some work email scanners click links before the rep does, which uses them up.
-3. **Sign-ups off.** Under **Sign In / Providers**, turn **Allow new users to sign up** off, and leave **Confirm email** on. Reps don't sign up: the attendance importer (step 6) makes each rep's account, already confirmed and with no password. With sign-ups on, someone could register a rep's address with a password before the rep ever signs in, and get into their passport once it's confirmed. With them off, only the importer can make an account.
-4. **SMTP.** Supabase's built-in email only sends to your own Supabase team's addresses, and only 2 an hour. That's fine for testing with your own address. Before real reps sign in, set up your own email provider under **Authentication, SMTP**, and turn off its link tracking, which breaks sign-in links.
-
-The migrations also include an optional **Before User Created** hook, `public.hook_only_roster_sign_ups`, which only lets emails in `reps` get an account. It's only worth switching on (under **Hooks**) if you ever turn sign-ups back on, and even then the email-confirmation rule above still applies.
-
-Known trade-off: the sign-in screen answers differently for an address that's set up and one that isn't, so someone could test whether an email is on the roster. Every roster-gated sign-in does this.
-
-**To try sign-in yourself:**
-1. Add yourself under **Authentication, Users, Add user, Create new user**, with your own email and **Auto Confirm User** ticked. It asks for a password: use a long random one, since you'll sign in with the link or code instead.
-2. Add your row to `reps` in the **Table Editor**: your email in lowercase, your name and your team.
-
-The database links the two. Or include yourself in an attendance CSV (step 6). The importer needs a real past FY27 activity for each row, though, and that stamp stays. Keep any such CSV out of the repo: `*.csv` is gitignored.
+The API returns at most 1,000 rows per request by default (**Project Settings, Data API, Max rows**). The passport reads `passport_counts` in one request, one row per rep, so if the roster ever passes 1,000 reps, raise that limit.
 
 ### 5. Fill in config.js
 
@@ -110,17 +93,16 @@ npm run import:attendance -- path/to/attendance.csv --apply   # does it
 
 `.env` is gitignored and is the only place the service role key goes.
 
-The dry run reads the database and lists exactly which reps, activities and stamps are new, which rep names, teams or companies would change, and which reps need a sign-in account. It writes nothing. `--apply` makes those changes and nothing else. It never deletes, never blanks a field, and running the same file twice adds nothing the second time.
-
-Each new rep gets a sign-in account, made confirmed and with no password, and no email is sent. That's how reps can sign in while public sign-ups stay off (step 4).
+The dry run reads the database and lists exactly which reps, activities, stamps and growth-target results are new, and which rep names, teams or companies would change. It writes nothing. `--apply` makes those changes and nothing else. It never deletes, never blanks a field, and running the same file twice adds nothing the second time. It makes no accounts and sends no email.
 
 | Column | Needed | Notes |
 |---|---|---|
 | `email` | Yes | Lowercased on the way in |
 | `name` | Yes | |
-| `date` | Yes | `2026-09-24` or `9/24/2026`. Rows dated after today, or outside FY27, are left out. |
-| `type` | Yes for the quota and most Hub courses | `in_person_training`, `virtual_training`, `supplier_fair`, `hub_training`, `club_express` or `quota`. If it's missing, the importer guesses from clear words in the title ("Fall Supplier Fair" is a fair, "Hub: …" a Hub course, "… workshop" a training) and notes every guess. It never guesses the quota. |
-| `title` (or `Activity title`) | Yes, except quota | The event or course |
+| `date` | Yes, except growth target | `2026-09-24` or `9/24/2026`. Rows dated after today, or outside FY27, are left out. On a growth-target row it's the day the result was reported, and defaults to today. |
+| `type` | Yes for the quota, the growth target and most Hub courses | `in_person_training`, `virtual_training`, `supplier_fair`, `hub_training`, `club_express`, `quota` or `growth_target`. If it's missing, the importer guesses from clear words in the title ("Fall Supplier Fair" is a fair, "Hub: …" a Hub course, "… workshop" a training) and notes every guess. It never guesses the quota or the growth target. |
+| `title` (or `Activity title`) | Yes, except quota and growth target | The event or course |
+| `met` | Growth-target rows only | `true` or `false` (`yes` and `no` work too) |
 | `format` | Yes for trainings to count | `In person` or `Virtual`. A training with no format, and no `in_person_training` type, is stored as virtual and won't count toward the in-person four. |
 | `team`, `company`, `supplier`, `location` | No | |
 
@@ -128,9 +110,11 @@ Each new rep gets a sign-in account, made confirmed and with no password, and no
 
 Club Express rows have to be one of the two sessions in `src/config.ts`, dated that day. A Hub course is one activity however many days people finish it on. Quota rows are stored as set by an admin.
 
+**Supplier growth targets** come once, at year end, as one row per rep with `type` = `growth_target` and `met` = `true` or `false`. Each rep has one result, and the latest report wins: a later file saying not met takes the target away from a rep who had it, and the dry run flags every such change with `!!`. Until a rep's result comes in, their passport shows it as due June 30, like the quota.
+
 ### 7. Link Supabase in PostHog
 
-PostHog reads the passport data through `posthog_reader`, a login that can only read. It sees four views in the `posthog` schema (`reps`, `activities`, `stamps`, `rep_progress`), with every rep's data and no emails.
+PostHog reads the passport data through `posthog_reader`, a login that can only read. It sees five views in the `posthog` schema (`reps`, `activities`, `stamps`, `growth_targets`, `rep_progress`), with every rep's data and no emails. That's where dashboards get who has qualified: the passport's own events never say who opened what.
 
 1. Give it a password: a long random one of your own, never saved in the repo. Set it from `psql`, not the SQL Editor: Supabase's database logs record a password typed into an `alter role` statement in full. Connect with the connection string from Supabase's **Connect** dialog, run `\password posthog_reader`, and type the password when asked. `psql` sends only a hash, so the password itself never reaches the server or its logs.
 2. Copy the connection details from Supabase's **Connect** dialog, under **Session pooler** (IPv4, port 5432).
@@ -141,10 +125,8 @@ PostHog reads the passport data through `posthog_reader`, a login that can only 
    - User: `posthog_reader.<project-ref>`. The pooler wants the project ref after a dot.
    - Password: the one from step 1
    - Schema: `posthog`
-4. Pick the four views to sync. They're small, so a full refresh is fine.
+4. Pick the five views to sync. They're small, so a full refresh is fine.
 5. If the Supabase project has network restrictions turned on, allow PostHog's US Cloud addresses: `44.205.89.55`, `52.4.194.122`, `44.208.188.173` and `3.41.215.48/28`.
-
-PostHog people are identified by their Supabase user id, which is `user_id` in these tables, so dashboards can join events to reps and progress.
 
 ### Recommended PostHog project settings
 
@@ -156,21 +138,38 @@ The code already turns off autocapture, pageviews, session replay, surveys, heat
 
 ## What PostHog gets
 
-Five events, and nothing until the visitor says yes. Nothing that names a rep is sent: rep IDs in addresses (`#/passport/jo-smith`) become `#/passport/:rep`, and sign-in codes are taken out.
+Four events, and nothing until the visitor says yes. Nothing that names a rep is sent: rep IDs in addresses (`#/passport/jo-smith`) become `#/passport/:rep`. Nor does anything say which event or supplier a stamp was for.
 
 | Event | When | Properties |
 |---|---|---|
-| `passport_viewed` | A passport opens (not on every page turn) | `own_passport`, `minimums_met`, `stamps_total`, `qualified`, `status`, `opened_on_page` |
-| `signed_in` | A rep signs in (not on a reload) | `method`: `link` or `code` |
-| `stamp_viewed` | A stamp's detail slip opens | `activity_type`, `activity_title`, `supplier`, `earned_at`, `page` |
-| `activity_clicked` | A checklist row is tapped | `activity_type`, `counted`, `minimum`, `met`, `from` |
-| `passport_completed` | Live: a rep has all five minimums, sent once per rep per browser. Demo: each time a Record takes a sample rep to all five. | Live: `as_of`, `stamps_total`, `source` = `supabase`. Demo: `source` = `demo`, `activity_type`. |
+| `passport_viewed` | A passport opens (not on every page turn) | `own_passport` (demo only: is it the rep you're viewing as; `null` live, where nobody signs in), `minimums_met`, `stamps_total`, `qualified`, `status`, `opened_on_page` |
+| `stamp_viewed` | A stamp's detail slip opens | `activity_type`, `stamp_number`, `page` |
+| `activity_clicked` | A checklist row is tapped | `activity_type` (`growth_target` for the growth target), `counted`, `minimum`, `met`, `from` |
+| `passport_completed` | Demo only: each time a Record takes a sample rep to all six | `source` = `demo`, `activity_type` |
 
 Every event also has `app_mode` (`demo` or `live`). `activity_type` uses the same names as the `activities.type` column.
 
 Alongside those:
-- **Identity.** A signed-in rep is identified by their Supabase user id, with their `team` as a person property. That means PostHog's own `$identify` and `$set` events, and `$user_id` on their events. Their email and name are never sent, but dashboards can join the id to `reps` through the Postgres source, so a rep's activity can be tied to their name there. The consent banner says so in the live passport. Demo visitors stay anonymous.
+- **No identity.** Nobody signs in, so nobody is identified: every visitor is an anonymous browser id, and PostHog makes no person profiles. Who has qualified comes from Supabase through the `posthog` schema, not from who happened to open a passport, so the live passport doesn't send `passport_completed`.
 - **What every PostHog event carries anyway:** a random device id, browser, operating system, screen size and the page address (scrubbed as above). PostHog also records the IP address on its side unless **Discard client IP data** is on in the project settings.
+
+## The sponsors page
+
+Page 7, after the activity pages and before the seals, shows the sponsoring suppliers by tier. They come from `src/data/sponsors.json`:
+
+```json
+{ "sponsors": [{ "name": "Supplier A", "tier": "Platinum", "logo": "sponsors/supplier-a.svg" }] }
+```
+
+- `tier` is `Platinum`, `Gold` or `Silver`. The page shows them in that order, each tier in the file's order.
+- `logo` is a path under `public/`, so put the file in `public/sponsors/`. Leave it `""` and the sponsor gets a tile with their name until the logo is in. The name doubles as the logo's alt text.
+- An entry with no name or an unknown tier is skipped rather than shown broken.
+
+It's built into the site, so a change goes live with the next deploy. The file holds placeholders (Supplier A to I) for now.
+
+## Demo: year-end results
+
+In the demo panel, **Year-end results** stands in for the end of the year: it seals the rep's quota and brings in their supplier growth target from `src/data/demo-growth-targets.json`, made-up results for the 60 sample reps (Hannah Kowalski, the rep the demo opens as, meets hers). A rep marked not met there gets "Not met this year" on the growth target's page and can't qualify.
 
 ## Running it
 

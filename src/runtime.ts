@@ -3,8 +3,8 @@
 //   - demo: config.js is blank (the repo as committed), or the URL asks for
 //     ?demo. The sample data, the fixed demo date and the demo panel, exactly
 //     as before.
-//   - live: config.js has a Supabase URL and anon key. Reps sign in and see
-//     their own stamps from Supabase.
+//   - live: config.js has a Supabase URL and anon key. The public passport:
+//     every rep's stamp counts from Supabase, and nobody signs in.
 // PostHog is separate: it's on whenever config.js has a key, in either mode,
 // and still waits for cookie consent (src/analytics).
 //

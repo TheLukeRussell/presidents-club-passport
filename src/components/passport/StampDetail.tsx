@@ -86,7 +86,7 @@ export function StampDetail({ open, model, rep, onClose }: Props) {
     if (!stamp && dialog.open) dialog.close()
   }, [stamp])
 
-  // How many of this kind the rep has, so the slip can say "2 of 5".
+  // How many of this kind the rep has, so the slip can say "Stamp 2 of 5".
   const ofKind = stamp ? stampsOf(model, rep).filter((s) => s.activity === stamp.activity).length : 0
 
   return (

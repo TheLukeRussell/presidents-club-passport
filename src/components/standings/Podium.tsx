@@ -28,8 +28,8 @@ const PLACES = ['first', 'second', 'third'] as const
 // 14 overall get tall, tall and short.
 const HEIGHTS = ['tall', 'mid', 'short'] as const
 
-// "3 of 5 · 15 stamps". The dot goes when the stamps drop to their own
-// line on a narrow step, and a screen reader hears what the 3 of 5 counts.
+// "3 of 6 · 15 stamps". The dot goes when the stamps drop to their own
+// line on a narrow step, and a screen reader hears what the 3 of 6 counts.
 function Score({ met, stamps }: { met: number; stamps: number }) {
   return (
     <p className="podium__rate">
