@@ -1,5 +1,6 @@
-/* Stamps. Solid ink, no texture. The tilt is seeded per rep and stamp so
-   it looks hand-stamped and stays put between reloads. */
+/* Stamps. Solid ink, no texture: an outline, an emblem and a few words.
+   The tilt is seeded per rep and stamp so it looks hand-stamped and stays
+   put between reloads. */
 
 .stamp {
   width: 100%;
@@ -16,9 +17,15 @@
 .stamp__line--heavy { fill: none; stroke: currentColor; stroke-width: 3; }
 .stamp__line--light { fill: none; stroke: currentColor; stroke-width: 1.25; }
 
-/* The big words (TRAINING, SUPPLIER FAIR, HUB COURSE, CLUB EXPRESS, QUOTA,
-   GROWTH) and the fiscal year under the rule. No event, supplier, date or
-   city: the passport only counts. Sizes are set per line in Stamp.tsx. */
+/* The emblem in the middle. It's drawn on a 24-unit grid and scaled up by
+   a half or more, so 1.6 here comes out close to the heavy outline. The few
+   solid areas (a pennant, awning stripes, an arrowhead) are filled in ink. */
+.stamp__icon { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.stamp__icon .stamp__fill { fill: currentColor; stroke-width: 0.6; }
+
+/* The name (TRAINING, SUPPLIER FAIR, HUB COURSE, CLUB EXPRESS) under the
+   emblem, and the fiscal year at the foot. No event, supplier, date or city:
+   the passport only counts. Sizes are set per line in Stamp.tsx. */
 .stamp__name {
   fill: currentColor;
   font-family: var(--font-display);
