@@ -2,8 +2,9 @@
 // stamp, so a full page looks like a well-used passport. Fairs, Hub courses
 // and Club Express each have a shape of their own, so a page reads at a
 // glance. Both come from a seed, as does the tilt, so it looks hand-stamped
-// but never jumps around between reloads. Nothing about the look comes from
-// the supplier or the event: the passport only shows counts.
+// but never jumps around between reloads. The seed is the rep and the stamp's
+// id, so a look never stands for a supplier or an event: the passport only
+// shows counts.
 
 import type { Activity } from '../config'
 import { hashString, unitFor } from './random'

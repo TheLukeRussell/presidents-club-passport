@@ -68,8 +68,10 @@ export const PROGRAM_TIME_ZONE = 'America/New_York'
 // Teams are business units, each selling its own set of suppliers.
 export const TEAMS = ['Communications', 'POSB', 'NetSec', 'Cisco', 'Federal'] as const
 
-// Suppliers running trainings and Hub courses. Keep them in this one array,
-// and add new ones at the end: a supplier's place in it picks its stamp.
+// Suppliers running trainings and Hub courses in the sample data. Keep them
+// in this one array, and add new ones at the end: the seed script names each
+// one Supplier A, B, C… by its place here, so moving one renames the rest.
+// The passport never shows a supplier, and a stamp's look doesn't use them.
 export const SUPPLIERS = [
   'Zebra',
   'Honeywell',

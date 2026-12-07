@@ -20,7 +20,7 @@ export const GROUP_EVENTS: readonly Activity[] = ['training', 'fair', 'club']
 
 // The stamp Record gives this rep for an activity, dated today, or null when
 // there's nothing to give: they already have today's, every Hub course is
-// done, or the gold seal is already in. The growth target is never a stamp:
+// done, or the quota seal is already in. The growth target is never a stamp:
 // it comes in with the quota (see demoGrowth).
 export function demoStamp(model: Model, rep: Rep, activity: Activity, ctx: Context): StampRow | null {
   if (activity === 'growth') return null

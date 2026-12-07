@@ -6,7 +6,7 @@ import { DEMO_TODAY } from '../config'
 import { changeFor, compareScores, dayBefore, figuresFor, lineIndex, rankScores, standings } from './ranking'
 import { fakeRow, modelOf, stampRow, TODAY } from './test-helpers'
 
-// Everything but the quota, and everything with it.
+// Everything but the two year-end results, and everything with them.
 const DONE = '4 in person, 2 fairs, 2 hub, fall, spring'
 const ALL = `${DONE}, quota, growth`
 

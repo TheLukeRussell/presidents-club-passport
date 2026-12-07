@@ -1,8 +1,7 @@
 /* Hallmark · this folder follows the build stamp in src/styles/app.css */
 /* Activity pages (3 to 6): the heading and count, the slots (VisaPage.css
-   has the grid and the print, StampSlot.css the slots and list rows), the
-   Also attended list, and the room kept for the endorsement at the foot of
-   the page. */
+   has the grid and the print, StampSlot.css the slots), the Also attended
+   count, and the room kept for the endorsement at the foot of the page. */
 
 .activity__head { display: grid; gap: var(--space-2xs); }
 

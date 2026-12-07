@@ -7,7 +7,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { fakeSupabase, ROSTER, SERVICE } from './fakes.ts'
 
-// Mid-December of the program year: Club Express Fall has been, Spring
+// Early December of the program year: Club Express Fall has been, Spring
 // hasn't, and the year-end results are still to come.
 const TODAY = new Date('2026-12-07T15:00:00')
 const MONTHS = /\b(January|February|March|April|May|June|July|August|September|October|November|December)\b/
@@ -125,6 +125,38 @@ test('the picker opens anyone’s passport, and the site comes back to the last 
   await page.goto('./')
   await expect(page).toHaveURL(/#\/passport\/sam-lee$/)
   await expect(page.getByRole('link', { name: 'Standings' })).toBeVisible()
+})
+
+// A passport that's qualified celebrates on the cover the first time this
+// browser opens it, and only then. Nobody signs in, so it's per browser.
+test('a qualified passport celebrates the first time it’s opened here, and not again', async ({ page }) => {
+  // After the Spring session, so every count is one that can have happened.
+  await page.clock.setFixedTime(new Date('2027-06-20T15:00:00'))
+  const done = { slug: 'qi-done', name: 'Qi Done', team: 'POSB', in_person_training: 4, virtual_training: 0, supplier_fair: 2, hub_training: 2, club_express: 2, club_express_fall: 1, quota: 1, growth_target_met: true }
+  await fakeSupabase(page, { rows: [...ROSTER.rows, done] })
+  await page.goto('./#/passport/qi-done?page=4')
+  const cover = page.locator('.book__slot .cover')
+  await expect(cover).toHaveClass(/is-sealed/)
+  await expect(page.getByText('Qi Done met all six minimums. The President’s Club seal is on the cover.')).toBeAttached()
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('pcp-live-v1'))).toContain('"celebrated":["qi-done"]')
+
+  await page.goto('./#/passport/qi-done?page=4')
+  await page.reload()
+  await expect(page).toHaveURL(/page=4$/)
+  await expect(page.locator('.book__slot .cover')).toHaveCount(0)
+  await expect(page.locator('.cover.is-celebrating')).toHaveCount(0)
+})
+
+// A remembered passport that's no longer in the data (or junk in storage)
+// mustn't strand the visitor on "No passport": home is Standings then.
+test('a last passport that’s gone, or junk in storage, lands on the standings', async ({ page }) => {
+  await fakeSupabase(page, ROSTER)
+  for (const stored of ['{"lastPassport":"gone-rep"}', 'null', '{oops']) {
+    await page.addInitScript((value) => localStorage.setItem('pcp-live-v1', value), stored)
+    await page.goto('./')
+    await expect(page, stored).toHaveURL(/#\/standings$/)
+    await expect(page.getByRole('heading', { name: 'Standings', exact: true })).toBeVisible()
+  }
 })
 
 test('no reps yet says so, and a failed read says so with a way to try again', async ({ page }) => {

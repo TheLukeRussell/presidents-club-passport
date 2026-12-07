@@ -22,7 +22,9 @@ interface Props {
   rep: Rep
   // All six minimums met, so the cover carries the President's Club seal.
   qualified: boolean
-  // The fifth minimum just landed: play the celebration, then say so.
+  // The last of the six minimums just landed (a demo Record), or this browser
+  // is opening a qualified passport for the first time (live): play the
+  // celebration, then say so.
   celebrating: boolean
   onCelebrated: () => void
   onOpen: () => void

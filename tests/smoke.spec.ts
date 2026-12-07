@@ -1177,7 +1177,8 @@ test('every passport page fits on a phone screen', async ({ page }, info) => {
       await expect(shown(page).getByRole('status')).toContainText(name === 'Year-end results' ? 'Sealed' : 'Stamped')
       expect(await check(label, rep, p), `${rep}: ${name} made the book grow`).toBeLessThanOrEqual(before + 0.5)
     }
-    // The growth target's result: sealed for Hannah, missed for Jordan.
+    // The growth target's result: sealed for both (the not-met path has its
+    // own test, 'a growth target that comes in not met ...').
     await page.goto(`./#/passport/${rep}?page=10`)
     await expect(page.locator('.seal-press')).toHaveCount(0, { timeout: 5000 })
     expect(await check(label, rep, 10), `${rep}: the growth result made the book grow`).toBeLessThanOrEqual(before + 0.5)
@@ -1300,4 +1301,35 @@ test('a pinched-in page pans instead of turning', async ({ page, browserName }, 
   await expect.poll(() => page.evaluate(() => window.visualViewport!.offsetLeft)).toBeGreaterThan(left + 20)
   await page.waitForTimeout(400)
   await expect(page).toHaveURL(/page=3$/)
+})
+
+// A growth target that comes in not met: Year-end results still seals the
+// quota, the growth page says it wasn't met, the rep goes out of reach, and
+// the book doesn't grow. Clara's comes in not met in
+// src/data/demo-growth-targets.json.
+test('a growth target that comes in not met seals the quota and puts the rep out of reach', async ({ page }) => {
+  await page.goto('./#/passport/clara-dubois?page=2')
+  await expect(shown(page).locator('.page').first()).toBeVisible()
+  await still(page)
+  const bookHeight = () => page.locator('.book').evaluate((el) => el.getBoundingClientRect().height)
+  const before = await bookHeight()
+
+  await demo(page).click()
+  await recordButton(page, 'Year-end results').click()
+  await expect(page).toHaveURL(/page=9$/)
+  await page.getByRole('button', { name: 'Hide demo' }).click()
+  await expect(page.locator('.stamper, .seal-press')).toHaveCount(0, { timeout: 5000 })
+  await expect(sheet(page, 'Quota seal')).toHaveClass(/is-sealed/)
+
+  await page.goto('./#/passport/clara-dubois?page=10')
+  const growth = sheet(page, 'Growth target seal')
+  await expect(growth).not.toHaveClass(/is-sealed/)
+  await expect(growth.locator('.seal-page__before')).toContainText('The supplier growth target wasn’t met this year.')
+
+  await page.goto('./#/passport/clara-dubois?page=2')
+  const data = sheet(page, 'Data page')
+  await expect(data.getByRole('status')).toContainText('Out of reach this year')
+  await expect(data.locator('.data__quota')).toContainText('Quota hit')
+  await expect(data.locator('.data__quota')).toContainText('Growth not met')
+  expect(await bookHeight()).toBeLessThanOrEqual(before + 0.5)
 })

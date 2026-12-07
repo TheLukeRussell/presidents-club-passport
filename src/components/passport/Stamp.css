@@ -16,8 +16,9 @@
 .stamp__line--heavy { fill: none; stroke: currentColor; stroke-width: 3; }
 .stamp__line--light { fill: none; stroke: currentColor; stroke-width: 1.25; }
 
-/* The big words (supplier, fair, CLUB EXPRESS) and the line under the
-   rule (date, city, HUB, season). Sizes are set per line in Stamp.tsx. */
+/* The big words (TRAINING, SUPPLIER FAIR, HUB COURSE, CLUB EXPRESS, QUOTA,
+   GROWTH) and the fiscal year under the rule. No event, supplier, date or
+   city: the passport only counts. Sizes are set per line in Stamp.tsx. */
 .stamp__name {
   fill: currentColor;
   font-family: var(--font-display);

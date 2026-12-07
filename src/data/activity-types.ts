@@ -5,9 +5,11 @@
 // them two types instead, so a virtual training can never be counted toward
 // the in-person four by a query that forgets to check the format.
 //
-// The seed script, the attendance importer and the front end all go through
-// here, so the mapping lives in one place. Imports carry .ts extensions so
-// the Node scripts can load this file directly.
+// The seed script, the attendance importer and the front end go through here
+// to turn an app activity into a database type, so the mapping lives in one
+// place. The live passport reads counts per type, and data/live.ts maps those
+// columns back itself. Imports carry .ts extensions so the Node scripts can
+// load this file directly.
 
 import { CLUB_EXPRESS, FISCAL_YEAR, type Activity } from '../config.ts'
 import type { StampRow, TrainingFormat } from './types.ts'
@@ -50,7 +52,8 @@ export function activityTypeOf(activity: Exclude<Activity, 'growth'>, format: Tr
   }
 }
 
-// And back: what the passport needs to draw a stamp of this type. Fairs and
+// And back: the app activity and format for a database type. Only the tests
+// call it now (data/live.ts maps passport_counts' columns itself). Fairs and
 // Club Express happen in a room, Hub courses and the quota have no format.
 // The growth target is never a stamp, so no type maps to it.
 export function activityOf(type: ActivityType): { activity: Exclude<Activity, 'growth'>; format: TrainingFormat | '' } {

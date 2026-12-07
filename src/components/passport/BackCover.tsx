@@ -1,4 +1,4 @@
-// The back cover, so the book closes instead of just stopping on page 8.
+// The back cover, so the book closes instead of just stopping on the last page.
 // Navy leather with the ScanSource logo pressed in gold foil, like a maker's
 // mark, one line of foil at the foot, and a way back to the front.
 

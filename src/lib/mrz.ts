@@ -5,7 +5,7 @@
 export interface MrzInput {
   name: string
   team: string
-  met: number // minimums met, 0 to 5
+  met: number // minimums met, 0 to 6
   stamps: number
   quota: boolean
   rank: number | null
@@ -72,7 +72,7 @@ export function mrzLines(input: MrzInput): [string, string] {
   const issue = yymmdd(input.issue)
   const expiry = yymmdd(input.expiry)
   // The "personal number" slot holds the stats: M minimums met, S stamps,
-  // Q quota (1 once the gold seal is in), K rank. The rank gets three
+  // Q quota (1 once the quota seal is in), K rank. The rank gets three
   // digits, so 293rd of 600 fits. That's 11 characters, and < fills the
   // rest of the slot's 14.
   const stats = pad(

@@ -1,8 +1,7 @@
 /* Stamp slots on the activity pages. A stamped slot is just the stamp on the
-   page with a small caption under it (in person, virtual, the city, online
-   course). A slot still to fill is a dashed outline saying so. Both are the
-   same size, so a stamp landing never moves anything. At the end, the rows
-   in the Also attended list. */
+   page with a small caption under it (in person, virtual, online course). A
+   slot still to fill is a dashed outline saying so. Both are the same size,
+   so a stamp landing never moves anything. */
 
 .slot {
   position: relative;
@@ -61,12 +60,10 @@ button.slot:active { transform: translateY(1px); }
   button.slot { transition: none; }
 }
 
-/* High contrast: the dashed outline in the system's text colour, and the
-   new row marked with an outline instead of a tint. High contrast draws the
-   see-through border too, so a stamped slot gets a solid one and only a
-   slot still needed is dashed. */
+/* High contrast: the dashed outline in the system's text colour. High
+   contrast draws the see-through border too, so a stamped slot gets a solid
+   one and only a slot still needed is dashed. */
 @media (forced-colors: active) {
   .slot--empty { border-color: CanvasText; }
   .slot--stamped { border-style: solid; }
-  .extra.is-new { outline: 2px solid Highlight; outline-offset: -2px; }
 }

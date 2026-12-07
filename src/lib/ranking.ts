@@ -89,7 +89,7 @@ export function standings(model: Model, ctx: Context): StandingRow[] {
 
 export interface Figures {
   qualified: number
-  activitiesDone: number // every activity done, quota or not
+  activitiesDone: number // every activity done, year-end results or not
   averageStamps: number | null
   reps: number
 }
