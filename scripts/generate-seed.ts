@@ -161,9 +161,13 @@ const sql = `-- Test data for a new Supabase project: the demo's made-up reps an
 -- It only inserts, and skips anything that's already there, so it's safe to
 -- run twice. It never updates or deletes. Run it after the migrations.
 --
--- The stamps keep the sample's dates, July 2026 to June 2027, so some are
--- dated ahead. rep_progress and the passport only count a stamp once its
--- day has come.
+-- The stamps keep the sample's dates, July 2026 to June 2027. The database
+-- refuses a stamp dated after today, so only the ones whose day has come
+-- (US Eastern) go in. Run it again later and the rest arrive as their days
+-- come round.
+--
+-- No supplier growth-target results: those come once the year closes. Each
+-- rep's passport address (slug) is filled in by the database from the name.
 
 begin;
 
@@ -178,7 +182,7 @@ ${activityValues}
 on conflict on constraint activities_identity_key do nothing;
 
 -- ${stampList.length} stamps, matched to their rep by email and to their activity by
--- type, title and day.
+-- type, title and day. Only those dated today or earlier go in.
 insert into public.stamps (rep_id, activity_id, earned_at, source)
 select r.id, a.id, v.earned_at, v.source
 from (values
@@ -186,6 +190,7 @@ ${stampValues}
 ) as v (email, type, title, event_date, earned_at, source)
 join public.reps r on r.email = v.email
 join public.activities a on a.type = v.type and a.title = v.title and a.event_date is not distinct from v.event_date
+where v.earned_at <= (now() at time zone 'America/New_York')::date
 on conflict (rep_id, activity_id) do nothing;
 
 commit;

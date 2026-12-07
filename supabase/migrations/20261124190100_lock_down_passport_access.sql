@@ -1,12 +1,16 @@
 -- Who can read what from the browser.
 --
--- The site ships Supabase's anon key in public JavaScript, so these rules are
--- the only thing between the internet and the data. In short:
---   - Signed out (anon): nothing at all.
---   - Signed in and on the roster (authenticated, with a rep row): your own
---     rep row, your own stamps, and the list of activities. Never anyone
---     else's rep row or stamps. A signed-in account that isn't on the roster
---     sees nothing at all.
+-- The passport is public: anyone with the link can see every rep's passport
+-- and the standings, without signing in. What they can see is counts, never
+-- the details behind them. The site ships Supabase's anon key in public
+-- JavaScript, so these rules are the only thing between the internet and the
+-- rest of the data. In short:
+--   - Anyone (anon, and authenticated in case a session ever turns up): a
+--     rep's slug, name and team; which kind of activity each stamp is for;
+--     and whether a rep met their growth target. Never an email, an event's
+--     name, supplier, place or date, or the day a stamp was earned. The
+--     passport_counts view (next migration but one) is built on exactly
+--     these columns.
 --   - Nobody writes from the browser. There are no insert, update or delete
 --     policies, and the privileges to do so are taken away as well, so a
 --     missing policy can't be the only safeguard.
@@ -20,41 +24,48 @@
 alter table public.reps enable row level security;
 alter table public.activities enable row level security;
 alter table public.stamps enable row level security;
+alter table public.growth_targets enable row level security;
 
 -- Older Supabase projects grant the API roles everything on new tables in
 -- public; newer ones can grant nothing. Either way, start from nothing and
 -- say exactly who gets what:
---   - authenticated (a signed-in rep): read only, narrowed by the policies
---     below.
+--   - anon and authenticated: read, and only the columns listed. Asking for
+--     any other column (select=* included) is refused outright.
 --   - service_role (the attendance importer): read, add and update. No
 --     delete or truncate, so even the service role key can't remove a rep,
---     an activity or a stamp through the API.
-revoke all on table public.reps, public.activities, public.stamps from anon, authenticated, service_role;
-grant select on table public.reps, public.activities, public.stamps to authenticated;
-grant select, insert, update on table public.reps, public.activities, public.stamps to service_role;
+--     an activity, a stamp or a result through the API.
+revoke all on table public.reps, public.activities, public.stamps, public.growth_targets from anon, authenticated, service_role;
 
--- (select auth.uid()) rather than auth.uid(): Postgres works it out once per
--- query instead of once per row, which is Supabase's own advice for policies.
+grant select (id, slug, name, team) on table public.reps to anon, authenticated;
+grant select (id, type) on table public.activities to anon, authenticated;
+grant select (rep_id, activity_id) on table public.stamps to anon, authenticated;
+grant select (rep_id, met) on table public.growth_targets to anon, authenticated;
 
-create policy "Reps can read their own rep row"
+grant select, insert, update on table public.reps, public.activities, public.stamps, public.growth_targets to service_role;
+
+-- Row-level security is on, and a role sees no rows unless a policy lets it.
+-- Every row is public; the column grants above are what keep the details in.
+
+create policy "Anyone can read reps"
 on public.reps
 for select
-to authenticated
-using (user_id = (select auth.uid()));
+to anon, authenticated
+using (true);
 
-create policy "Reps can read their own stamps"
-on public.stamps
-for select
-to authenticated
-using (
-  rep_id in (select r.id from public.reps r where r.user_id = (select auth.uid()))
-);
-
--- The activities are the program's calendar (event names, suppliers, dates),
--- not anyone's record, so any rep on the roster can read them. Who attended
--- what lives in stamps, which stays private.
-create policy "Reps on the roster can read activities"
+create policy "Anyone can read activities"
 on public.activities
 for select
-to authenticated
-using (exists (select 1 from public.reps r where r.user_id = (select auth.uid())));
+to anon, authenticated
+using (true);
+
+create policy "Anyone can read stamps"
+on public.stamps
+for select
+to anon, authenticated
+using (true);
+
+create policy "Anyone can read growth targets"
+on public.growth_targets
+for select
+to anon, authenticated
+using (true);
