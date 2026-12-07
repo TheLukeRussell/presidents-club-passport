@@ -110,7 +110,7 @@ The dry run reads the database and lists exactly which reps, activities, stamps 
 
 Club Express rows have to be one of the two sessions in `src/config.ts`, dated that day. A Hub course is one activity however many days people finish it on. Quota rows are stored as set by an admin.
 
-**Supplier growth targets** come once, at year end, as one row per rep with `type` = `growth_target` and `met` = `true` or `false`. Each rep has one result, and the latest report wins: the one with the latest `date`, and on the same day the later file. So a newer report saying not met takes the target away from a rep who had it, and the dry run lists every such rep under a `!!` warning. A report dated before the one already in is left as it is, so re-running an old file can't undo a correction. Until a rep's result comes in, their passport shows it as due June 30, like the quota.
+**Supplier growth targets** come once, at year end, as one row per rep with `type` = `growth_target` and `met` = `true` or `false`. Each rep has one result, and the latest report wins: the one with the latest `date`, and on the same day the later file. So a newer report saying not met takes the target away from a rep who had it, and the dry run lists every such rep under a `!!` warning. A report dated before the one already in is left as it is, so re-running an old file can't undo a correction. Until June 30, a rep with no result yet shows it as due June 30, like the quota. Once the year has closed, a result that hasn't come in counts as not met, again like the quota, so import the results promptly: until then, every rep without one shows as out of reach.
 
 ### 7. Link Supabase in PostHog
 
