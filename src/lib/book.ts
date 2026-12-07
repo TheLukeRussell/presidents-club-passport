@@ -1,19 +1,23 @@
 // Page math for the passport book. Page 0 is the front cover, then ten
 // inside pages (the inside cover, the data page, a page for each of the four
-// activities, the sponsors, the checklist, and a seal page for each year-end
-// result), then page 11, the back cover. On a phone you see one page at a
-// time. On a wide screen you see spreads: the closed front, pages 1 and 2,
-// 3 and 4, 5 and 6, 7 and 8, 9 and 10, then the closed back. The two seals
-// face each other on the last spread.
+// activities, a seal page for each year-end result, then the sponsors and
+// the President's Club checklist as the last two), then page 11, the back
+// cover. On a phone you see one page at a time. On a wide screen you see
+// spreads: the closed front, pages 1 and 2, 3 and 4, 5 and 6, 7 and 8, 9 and
+// 10, then the closed back. The two seals face each other on 7 and 8, and
+// the sponsors face the checklist on the last spread.
 
 import type { Activity } from '../config'
 
 export const PAGE_COUNT = 10 // inside pages, always even so the spreads pair up
 export const DATA_PAGE = 2
-export const SPONSORS_PAGE = 7
-export const CHECKLIST_PAGE = 8
-export const QUOTA_PAGE = 9
-export const GROWTH_PAGE = 10
+// The seals straight after the activities, then the sponsors and the
+// checklist as the last two pages. Everything else (the checklist's "Go to
+// page" rows, where Record turns to, the spreads) follows from these.
+export const QUOTA_PAGE = 7
+export const GROWTH_PAGE = 8
+export const SPONSORS_PAGE = 9
+export const CHECKLIST_PAGE = 10
 export const BACK_COVER = PAGE_COUNT + 1
 // How long a page turn takes, matching --dur-turn.
 export const TURN_MS = 640
@@ -34,10 +38,10 @@ export const PAGES: PageInfo[] = [
   { page: 4, name: 'Supplier fairs', activity: 'fair' },
   { page: 5, name: 'Hub training', activity: 'hub' },
   { page: 6, name: 'Club Express', activity: 'club' },
-  { page: 7, name: 'Sponsoring suppliers' },
-  { page: 8, name: 'President’s Club checklist', short: 'Checklist' },
-  { page: 9, name: 'Quota seal', activity: 'quota' },
-  { page: 10, name: 'Growth target seal', activity: 'growth' },
+  { page: 7, name: 'Quota seal', activity: 'quota' },
+  { page: 8, name: 'Growth target seal', activity: 'growth' },
+  { page: 9, name: 'Sponsoring suppliers' },
+  { page: 10, name: 'President’s Club checklist', short: 'Checklist' },
 ]
 
 export const ALL_PAGES = Array.from({ length: BACK_COVER + 1 }, (_, i) => i)

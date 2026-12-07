@@ -1,9 +1,9 @@
-// Pages 9 and 10: the year-end seals, quota and supplier growth target,
-// facing each other like the foot of a certificate. Before results land each
-// is a blind ring and a line saying when. Once it's met it's the big gold
-// seal, who it was awarded to, and an endorsement. When the demo records
-// year-end results, a brass seal press comes down and the seal is there as
-// it lifts.
+// Pages 7 and 8, straight after the activities: the year-end seals, quota
+// and supplier growth target, facing each other like the foot of a
+// certificate. Before results land each is a blind ring and a line saying
+// when. Once it's met it's the big gold seal, who it was awarded to, and an
+// endorsement. When the demo records year-end results, a brass seal press
+// comes down and the seal is there as it lifts.
 
 import { useEffect, useRef } from 'react'
 import type { Result } from '../../config'

@@ -1,6 +1,7 @@
-// Page 8: the President’s Club checklist. All six minimums in one place,
-// each a row that turns to its own page, with a tick once it's met. Once
-// all six are in, a big QUALIFIED entry stamp is on the page.
+// Page 10, the last inside page: the President’s Club checklist. All six
+// minimums in one place, each a row that turns to its own page, with a tick
+// once it's met. Once all six are in, a big QUALIFIED entry stamp is on the
+// page.
 
 import { ACTIVITIES, ACTIVITY_NAMES, CLUB_EXPRESS, FISCAL_YEAR, MINIMUMS, PROGRAM_YEAR, type Activity } from '../../config'
 import { CHECKLIST_PAGE, pageForActivity } from '../../lib/book'

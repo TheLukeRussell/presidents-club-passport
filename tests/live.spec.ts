@@ -82,9 +82,9 @@ test('a passport shows counts, never an event, supplier, date or place', async (
   await expect(data).not.toContainText('Not ranked')
 })
 
-test('the sponsors page sits after the activities, before the seals', async ({ page }) => {
+test('the sponsors page sits after the seals, before the checklist', async ({ page }) => {
   await fakeSupabase(page, ROSTER)
-  await page.goto('./#/passport/pat-rivera?page=7')
+  await page.goto('./#/passport/pat-rivera?page=9')
   const sponsors = page.locator('.book__slot').getByRole('region', { name: 'Sponsoring suppliers' })
   await expect(sponsors).toBeVisible()
   for (const tier of ['Platinum', 'Gold', 'Silver']) await expect(sponsors.getByRole('heading', { name: tier })).toBeVisible()
@@ -97,13 +97,13 @@ test('the growth target seal shows met, not met, or still to come', async ({ pag
   // Each page keeps every wording it could show in a hidden sizer, so the
   // check is on what's sealed and what's showing.
   const showing = () => seal().locator('.seal-page__before')
-  await page.goto('./#/passport/jo-park?page=10')
+  await page.goto('./#/passport/jo-park?page=8')
   await expect(seal()).toHaveClass(/is-sealed/)
   await expect(seal().getByRole('img', { name: /supplier growth target met/i })).toBeVisible()
-  await page.goto('./#/passport/sam-lee?page=10')
+  await page.goto('./#/passport/sam-lee?page=8')
   await expect(seal()).not.toHaveClass(/is-sealed/)
   await expect(showing()).toContainText('The supplier growth target wasn’t met this year.')
-  await page.goto('./#/passport/pat-rivera?page=10')
+  await page.goto('./#/passport/pat-rivera?page=8')
   await expect(seal()).not.toHaveClass(/is-sealed/)
   await expect(showing()).toContainText('Supplier growth results land June 30')
 })

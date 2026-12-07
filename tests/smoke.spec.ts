@@ -126,7 +126,7 @@ const RECORDS = [
   ['Supplier fair', 4],
   ['Hub course', 5],
   ['Club Express', 6],
-  ['Year-end results', 9],
+  ['Year-end results', 7],
 ] as const
 
 test('the demo flow works end to end', async ({ page }, info) => {
@@ -175,10 +175,10 @@ test('the demo flow works end to end', async ({ page }, info) => {
         'Supplier fairs, page 4 of 10',
         'Hub training, page 5 of 10',
         'Club Express, page 6 of 10',
-        'Sponsoring suppliers, page 7 of 10',
-        'Checklist, page 8 of 10',
-        'Quota seal, page 9 of 10',
-        'Growth target seal, page 10 of 10',
+        'Quota seal, page 7 of 10',
+        'Growth target seal, page 8 of 10',
+        'Sponsoring suppliers, page 9 of 10',
+        'Checklist, page 10 of 10',
         'Back cover',
       ]),
     )
@@ -244,18 +244,18 @@ test('the demo flow works end to end', async ({ page }, info) => {
   await expect(slip).toBeHidden()
 
   // The checklist has a row for each minimum, and each row turns to its page.
-  await page.goto('./#/passport/hannah-kowalski?page=8')
+  await page.goto('./#/passport/hannah-kowalski?page=10')
   const checklist = sheet(page, 'President’s Club checklist')
   await expect(checklist.locator('.checklist__count')).toHaveText('0 of 6 met')
-  await expect(checklist.getByRole('button', { name: 'Supplier growth target: Not yet. Go to page 10' })).toBeVisible()
+  await expect(checklist.getByRole('button', { name: 'Supplier growth target: Not yet. Go to page 8' })).toBeVisible()
   await expect(checklist.getByRole('img', { name: /^Qualified/ })).toHaveCount(0)
   await checklist.getByRole('button', { name: 'Supplier fairs: 1 of 2. Go to page 4' }).click()
   await expect(page).toHaveURL(phone ? /page=4$/ : /page=3$/)
   await still(page)
   await expect(sheet(page, 'Supplier fairs')).toBeVisible()
 
-  // The sponsors page, after the activities: each tier, each supplier.
-  await page.goto('./#/passport/hannah-kowalski?page=7')
+  // The sponsors page, after the seals: each tier, each supplier.
+  await page.goto('./#/passport/hannah-kowalski?page=9')
   const sponsors = sheet(page, 'Sponsoring suppliers')
   await expect(sponsors.getByRole('heading', { level: 3 })).toHaveText(['Platinum', 'Gold', 'Silver'])
   await expect(sponsors.locator('.sponsors__tier--platinum')).toContainText('Supplier A')
@@ -291,7 +291,7 @@ test('the demo flow works end to end', async ({ page }, info) => {
   const results = recordButton(page, 'Year-end results')
   await expect(results).toHaveAccessibleDescription('Quota and growth results')
   await results.click()
-  await expect(page).toHaveURL(/page=9$/)
+  await expect(page).toHaveURL(/page=7$/)
   const seal = sheet(page, 'Quota seal')
   await expect(seal.getByRole('img', { name: 'Gold seal, Hannah Kowalski’s quota achieved' })).toBeVisible()
   await expect(seal.getByRole('status')).toHaveText('Sealed. Qualified for President’s Club.')
@@ -321,19 +321,19 @@ test('the demo flow works end to end', async ({ page }, info) => {
 
   // On a phone, the growth target's seal presses in when you get to it.
   if (phone) {
-    await page.goto('./#/passport/hannah-kowalski?page=10')
+    await page.goto('./#/passport/hannah-kowalski?page=8')
     const growth = sheet(page, 'Growth target seal')
     await expect(growth.getByRole('img', { name: 'Gold seal, Hannah Kowalski’s supplier growth target met' })).toBeVisible()
     await expect(page.locator('.seal-press')).toHaveCount(0, { timeout: 5000 })
   }
 
   // The checklist has its QUALIFIED stamp.
-  await page.goto('./#/passport/hannah-kowalski?page=8')
+  await page.goto('./#/passport/hannah-kowalski?page=10')
   await still(page)
   await expect(checklist.locator('.checklist__count')).toHaveText('6 of 6 met')
   await expect(checklist.getByRole('img', { name: 'Qualified for President’s Club 2027' })).toBeVisible()
-  await expect(checklist.getByRole('button', { name: 'Sales growth quota: Achieved. Go to page 9' })).toBeVisible()
-  await expect(checklist.getByRole('button', { name: 'Supplier growth target: Met. Go to page 10' })).toBeVisible()
+  await expect(checklist.getByRole('button', { name: 'Sales growth quota: Achieved. Go to page 7' })).toBeVisible()
+  await expect(checklist.getByRole('button', { name: 'Supplier growth target: Met. Go to page 8' })).toBeVisible()
 
   // And the data page says she's in.
   await page.goto('./#/passport/hannah-kowalski?page=2')
@@ -962,7 +962,7 @@ test('keyboard focus stays put and the arrows always turn pages', async ({ page 
   await expect(prev(page)).toBeDisabled()
 
   // A checklist row turns to its page from the keyboard too.
-  await page.goto('./#/passport/hannah-kowalski?page=8')
+  await page.goto('./#/passport/hannah-kowalski?page=10')
   await still(page)
   await sheet(page, 'President’s Club checklist').getByRole('button', { name: /^Hub training: 1 of 2\./ }).focus()
   await page.keyboard.press('Enter')
@@ -1179,10 +1179,10 @@ test('every passport page fits on a phone screen', async ({ page }, info) => {
     }
     // The growth target's result: sealed for both (the not-met path has its
     // own test, 'a growth target that comes in not met ...').
-    await page.goto(`./#/passport/${rep}?page=10`)
+    await page.goto(`./#/passport/${rep}?page=8`)
     await expect(page.locator('.seal-press')).toHaveCount(0, { timeout: 5000 })
-    expect(await check(label, rep, 10), `${rep}: the growth result made the book grow`).toBeLessThanOrEqual(before + 0.5)
-    expect(await check(label, rep, 8), `${rep}: qualifying made the book grow`).toBeLessThanOrEqual(before + 0.5)
+    expect(await check(label, rep, 8), `${rep}: the growth result made the book grow`).toBeLessThanOrEqual(before + 0.5)
+    expect(await check(label, rep, 10), `${rep}: qualifying made the book grow`).toBeLessThanOrEqual(before + 0.5)
     await demo(page).click()
     await page.getByRole('button', { name: 'Reset demo' }).click()
     await page.getByRole('button', { name: 'Hide demo' }).click()
@@ -1242,7 +1242,7 @@ test('a spread fits a short laptop or projector screen', async ({ page }, info) 
   await expect(page.getByRole('button', { name: /^Supplier trainings, stamp 4, in person\./ })).toBeVisible()
   await expect(sheet(page, 'Supplier trainings').locator('.visa__endorse')).toContainText('Stamped')
   await recordButton(page, 'Year-end results').click()
-  await expect(where(page)).toHaveText('Pages 9 and 10 of 10')
+  await expect(where(page)).toHaveText('Pages 7 and 8 of 10')
   await expect(sheet(page, 'Quota seal').getByRole('img', { name: /^Gold seal/ })).toBeVisible()
   await expect(sheet(page, 'Growth target seal').getByRole('img', { name: /^Gold seal/ })).toBeVisible()
   await expect(page.locator('.seal-press')).toHaveCount(0, { timeout: 5000 })
@@ -1316,12 +1316,12 @@ test('a growth target that comes in not met seals the quota and puts the rep out
 
   await demo(page).click()
   await recordButton(page, 'Year-end results').click()
-  await expect(page).toHaveURL(/page=9$/)
+  await expect(page).toHaveURL(/page=7$/)
   await page.getByRole('button', { name: 'Hide demo' }).click()
   await expect(page.locator('.stamper, .seal-press')).toHaveCount(0, { timeout: 5000 })
   await expect(sheet(page, 'Quota seal')).toHaveClass(/is-sealed/)
 
-  await page.goto('./#/passport/clara-dubois?page=10')
+  await page.goto('./#/passport/clara-dubois?page=8')
   const growth = sheet(page, 'Growth target seal')
   await expect(growth).not.toHaveClass(/is-sealed/)
   await expect(growth.locator('.seal-page__before')).toContainText('The supplier growth target wasn’t met this year.')

@@ -1,7 +1,7 @@
-/* The President’s Club checklist, page 8. Printed on the same security
-   paper as the activity pages (VisaPage.css): the heading and the count,
-   six rows that each turn to their page, and a foot that holds either a
-   short note or the QUALIFIED stamp. */
+/* The President’s Club checklist, page 10, the last inside page. Printed on
+   the same security paper as the activity pages (VisaPage.css): the heading
+   and the count, six rows that each turn to their page, and a foot that
+   holds either a short note or the QUALIFIED stamp. */
 
 /* The count sits at the end of the heading's last line. */
 .checklist__head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; column-gap: var(--space-md); }

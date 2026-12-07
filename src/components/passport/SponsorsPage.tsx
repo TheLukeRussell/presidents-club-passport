@@ -1,5 +1,5 @@
-// Page 7: the suppliers sponsoring President’s Club, by tier, after the
-// activity pages. The list is src/data/sponsors.json (see lib/sponsors.ts).
+// Page 9: the suppliers sponsoring President’s Club, by tier, after the
+// seals and facing the checklist on the last spread. The list is src/data/sponsors.json (see lib/sponsors.ts).
 // A sponsor with a logo shows it; one without gets a tile with its name.
 
 import { useId } from 'react'
