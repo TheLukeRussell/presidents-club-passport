@@ -16,6 +16,7 @@ const row = (over: Partial<CountsRow> = {}): CountsRow => ({
   supplier_fair: 0,
   hub_training: 0,
   club_express: 0,
+  club_express_fall: 0,
   quota: 0,
   growth_target_met: null,
   ...over,
@@ -43,9 +44,26 @@ describe('countsToData', () => {
     expect(model.stamps).toHaveLength(12)
   })
 
-  it('takes Club Express in calendar order, so one stamp is the event that’s been', () => {
-    expect(countsToData([row({ club_express: 1 })]).stamps.map((s) => s.event)).toEqual([CLUB_EXPRESS[0].title])
-    expect(countsToData([row({ club_express: 3 })]).stamps.map((s) => s.event).slice(0, 2)).toEqual(CLUB_EXPRESS.map((e) => e.title))
+  it('matches Club Express stamps to Fall or Spring from the view’s Fall count', () => {
+    const events = (over: Partial<CountsRow>) => countsToData([row(over)]).stamps.map((s) => s.event)
+    expect(events({ club_express: 1, club_express_fall: 1 })).toEqual([CLUB_EXPRESS[0].title])
+    expect(events({ club_express: 1, club_express_fall: 0 })).toEqual([CLUB_EXPRESS[1].title])
+    expect(events({ club_express: 2, club_express_fall: 1 })).toEqual(CLUB_EXPRESS.map((e) => e.title))
+    // An extra past the two sessions stays unmatched, so it never counts.
+    expect(events({ club_express: 3, club_express_fall: 1 }).slice(0, 2)).toEqual(CLUB_EXPRESS.map((e) => e.title))
+    expect(events({ club_express: 3, club_express_fall: 1 })[2]).not.toMatch(/Fall|Spring/)
+  })
+
+  // On the Spring day a count of one could be either session, so the Fall
+  // count is what tells "still on track" from "missed Fall".
+  it('tells a Spring-only rep from a Fall one on the Spring day itself', () => {
+    const springDay = { today: CLUB_EXPRESS[1].date }
+    const clubLine = (over: Partial<CountsRow>) => {
+      const model = buildModel(countsToData([row({ in_person_training: 4, supplier_fair: 2, hub_training: 2, ...over })]))
+      return repStats(model, model.reps[0], springDay)
+    }
+    expect(clubLine({ club_express: 1, club_express_fall: 1 }).outOfReach).not.toContain('club')
+    expect(clubLine({ club_express: 1, club_express_fall: 0 }).outOfReach).toContain('club')
   })
 
   it('counts the quota once, however many rows the view counted', () => {
@@ -79,7 +97,7 @@ describe('countsToData', () => {
 
   it('qualifies a rep with every count and a met growth target, with no dates at all', () => {
     const data = countsToData([
-      row({ in_person_training: 4, virtual_training: 1, supplier_fair: 2, hub_training: 2, club_express: 2, quota: 1, growth_target_met: true }),
+      row({ in_person_training: 4, virtual_training: 1, supplier_fair: 2, hub_training: 2, club_express: 2, club_express_fall: 1, quota: 1, growth_target_met: true }),
     ])
     const model = buildModel(data)
     const stats = repStats(model, model.reps[0], { today: QUOTA_DATE })

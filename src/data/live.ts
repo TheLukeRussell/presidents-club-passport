@@ -48,11 +48,15 @@ export interface CountsRow {
   supplier_fair: number
   hub_training: number
   club_express: number
+  // How many of the Club Express stamps are for Fall (0 or 1); the rest are
+  // Spring. Needed on the Spring day itself, when a count of one could be
+  // either.
+  club_express_fall: number
   quota: number
   growth_target_met: boolean | null
 }
 
-const COLUMNS = 'slug, name, team, in_person_training, virtual_training, supplier_fair, hub_training, club_express, quota, growth_target_met'
+const COLUMNS = 'slug, name, team, in_person_training, virtual_training, supplier_fair, hub_training, club_express, club_express_fall, quota, growth_target_met'
 
 // A count from the view, or 0 for anything that isn't a whole number.
 const count = (value: unknown) => (typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : 0)
@@ -73,15 +77,18 @@ function standIns(rep: string, n: number, activity: Activity, name: string, form
 }
 
 // Club Express is two set events and the rule is both, so the rules match
-// each stamp to one of them. The view only has a count, and Supabase never
-// takes a stamp dated after today, so a count of one is the event that's
-// already been: the first in the calendar. Anything past the two (an extra
-// session, say) stays unmatched and doesn't count, as in the demo.
-function clubStandIns(rep: string, n: number): StampRow[] {
+// each stamp to one of them. The view says how many stamps a rep has and how
+// many of those are for Fall; the rest are Spring. A bare count isn't enough
+// on the Spring day: one stamp could be Fall (Spring still to come, so on
+// track) or Spring (Fall missed, so out of reach). Anything past the two (an
+// extra session, say) stays unmatched and doesn't count, as in the demo.
+function clubStandIns(rep: string, n: number, fall: number): StampRow[] {
+  const [first, second] = CLUB_EXPRESS
+  const sessions = fall > 0 ? [first, second] : [second]
   return Array.from({ length: n }, (_, i) => ({
     rep_email: rep,
     activity: 'club' as const,
-    event: CLUB_EXPRESS[i]?.title ?? `Club Express extra ${String(i + 1).padStart(3, '0')}`,
+    event: sessions[i]?.title ?? `Club Express extra ${String(i + 1).padStart(3, '0')}`,
     supplier: '',
     date: '',
     format: 'in person' as const,
@@ -107,7 +114,7 @@ export function countsToData(rows: CountsRow[]): PassportData {
       ...standIns(key, count(row.virtual_training), 'training', 'Virtual training', 'virtual'),
       ...standIns(key, count(row.supplier_fair), 'fair', 'Supplier fair', 'in person'),
       ...standIns(key, count(row.hub_training), 'hub', 'Hub course', ''),
-      ...clubStandIns(key, count(row.club_express)),
+      ...clubStandIns(key, count(row.club_express), count(row.club_express_fall)),
       ...standIns(key, Math.min(count(row.quota), 1), 'quota', 'Sales growth quota', ''),
     )
     if (typeof row.growth_target_met === 'boolean') growth.push({ rep_email: key, met: row.growth_target_met })
@@ -115,8 +122,9 @@ export function countsToData(rows: CountsRow[]): PassportData {
   return { reps, stamps, growth }
 }
 
-// Everyone's passport, from the public counts view. Row-level security lets
-// anyone read it; it has nothing private in it.
+// Everyone's passport, from the public counts view. It's the one thing the
+// anon key can read: the tables behind it are shut to the browser, and the
+// view only hands out counts (see the create_passport_counts_view migration).
 export async function loadLiveData(signal?: AbortSignal): Promise<PassportData> {
   const db = await supabase()
   const result = await db

@@ -23,6 +23,7 @@ export interface CountsRow {
   supplier_fair: number
   hub_training: number
   club_express: number
+  club_express_fall: number
   quota: number
   growth_target_met: boolean | null
 }
@@ -63,6 +64,7 @@ const counts = (slug: string, name: string, team: string, over: Partial<CountsRo
   supplier_fair: 0,
   hub_training: 0,
   club_express: 0,
+  club_express_fall: 0,
   quota: 0,
   growth_target_met: null,
   ...over,
@@ -72,8 +74,8 @@ const counts = (slug: string, name: string, team: string, over: Partial<CountsRo
 // part way, and Sam's growth target came in not met.
 export const ROSTER: Fake = {
   rows: [
-    counts('jo-park', 'Jo Park', 'Networking', { in_person_training: 4, virtual_training: 1, supplier_fair: 2, hub_training: 2, club_express: 1, quota: 0, growth_target_met: true }),
-    counts('pat-rivera', 'Pat Rivera', 'POSB', { in_person_training: 2, virtual_training: 1, supplier_fair: 1, hub_training: 1, club_express: 1 }),
+    counts('jo-park', 'Jo Park', 'Networking', { in_person_training: 4, virtual_training: 1, supplier_fair: 2, hub_training: 2, club_express: 1, club_express_fall: 1, quota: 0, growth_target_met: true }),
+    counts('pat-rivera', 'Pat Rivera', 'POSB', { in_person_training: 2, virtual_training: 1, supplier_fair: 1, hub_training: 1, club_express: 1, club_express_fall: 1 }),
     counts('sam-lee', 'Sam Lee', 'Communications', { in_person_training: 1, growth_target_met: false }),
   ],
 }

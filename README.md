@@ -39,9 +39,9 @@ The five files in `supabase/migrations` create everything, in order. They only c
 | File | Creates |
 |---|---|
 | `…190000_create_passport_tables.sql` | `reps`, `activities`, `stamps` and `growth_targets`, and the rules every stamp follows: quota stamps are set by an admin, and no stamp is dated before its event or after today |
-| `…190100_lock_down_passport_access.sql` | Row-level security. Anyone can read a rep's slug, name and team, which kind of activity each stamp is for, and whether a rep met their growth target. Nothing else: no emails, event names, suppliers, places or dates. No writes from the browser. The service role can read, add and update, but not delete. |
+| `…190100_lock_down_passport_access.sql` | Row-level security. The browser can't read these tables at all, not even names: the public passport reads `passport_counts` instead. No writes from the browser. The service role can read, add and update, but not delete. |
 | `…190200_create_rep_progress_view.sql` | `rep_progress`: each rep's count per type vs the minimum, the growth target, minimums met (0 to 6), `completion_percent`, `qualified`. For PostHog and the service role, not the browser. |
-| `…190300_create_passport_counts_view.sql` | `passport_counts`: what the public passport reads. One row per rep with their slug, name, team, a count for each kind of stamp, and `growth_target_met` |
+| `…190300_create_passport_counts_view.sql` | `passport_counts`: what the public passport reads. One row per rep with their slug, name, team, a count for each kind of stamp (plus how many of the Club Express ones are for Fall), and `growth_target_met`. The counting runs in a function in the `passport_internal` schema, which the Data API doesn't serve, so the counts are all that leave: not which event a stamp is for, so nobody can work out who was at the same one. |
 | `…190400_create_posthog_reader.sql` | The `posthog_reader` login and the `posthog` schema it reads (no password set) |
 
 Easiest: open the project's **SQL Editor**, paste each file in order and run it.

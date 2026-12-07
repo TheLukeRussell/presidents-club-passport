@@ -4,8 +4,9 @@
 -- public/data/passport.json stays as the demo's fallback.
 --
 -- Names are kept plain and lowercase (reps, activities, stamps, rep_id,
--- earned_at) because PostHog will read these tables directly as a Postgres
--- source, and they show up there as-is.
+-- earned_at) because PostHog reads them as a Postgres source, through
+-- same-named views in the posthog schema (see the create_posthog_reader
+-- migration), and they show up there as-is.
 --
 -- The passport itself only ever shows counts: how many of each kind of stamp
 -- a rep has. The event names, suppliers, places and dates stay in here, so
@@ -51,8 +52,12 @@ comment on column public.reps.company is 'Optional. Not used by the passport yet
 
 -- Works out a new rep's slug from their name, unless one was given:
 -- "Amélie Gagnon" becomes amelie-gagnon, and a second Jo Smith becomes
--- jo-smith-2. Accents are folded with translate() rather than the unaccent
--- extension, so this needs nothing switched on.
+-- jo-smith-2. Accents come off with normalize(): NFKD splits é into e plus
+-- a combining accent, and the accents (U+0300 to U+036F) are dropped. The
+-- few letters that don't split that way (ı ł ø đ ð ß æ œ þ) are swapped by
+-- hand. Anything else that isn't a-z or 0-9 becomes a hyphen. This avoids
+-- the unaccent extension, so it needs nothing switched on. The slug is a
+-- rep's address for good, so a letter that turned into a hyphen would stay.
 create function public.reps_fill_slug()
 returns trigger
 language plpgsql
@@ -66,11 +71,9 @@ begin
   if new.slug is not null then
     return new;
   end if;
-  base := translate(
-    lower(new.name),
-    'àáâãäåāăąçćčďèéêëēėęěìíîïīįłñńňòóôõöøōőřśšşťùúûüūůűýÿžźż',
-    'aaaaaaaaacccdeeeeeeeeiiiiiilnnnoooooooorssstuuuuuuuyyzzz'
-  );
+  base := regexp_replace(normalize(lower(new.name), NFKD), '[\u0300-\u036f]', '', 'g');
+  base := translate(base, 'ıłøđð', 'ilodd');
+  base := replace(replace(replace(replace(base, 'ß', 'ss'), 'æ', 'ae'), 'œ', 'oe'), 'þ', 'th');
   base := btrim(regexp_replace(base, '[^a-z0-9]+', '-', 'g'), '-');
   if base = '' then
     base := 'rep';
