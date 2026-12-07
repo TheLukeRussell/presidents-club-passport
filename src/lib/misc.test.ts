@@ -6,7 +6,7 @@ import { firstName, givenNames, initials, longDate, ordinal, plural, shortDate, 
 import { buildModel, findRep, repIdFromEmail, stampFrom, stampsOf, withStamps } from './model'
 import { hashString, seededRandom, shuffled, unitFor } from './random'
 import { repStats } from './rules'
-import { STAMP_SHAPES, stampLook } from './stamps'
+import { stampLook } from './stamps'
 import { emailOf, modelOf, repOf, repRow, sheet, stampRow, stampsFor, TODAY } from './test-helpers'
 
 describe('the test stories', () => {
@@ -105,18 +105,21 @@ describe('model', () => {
 
 describe('stampLook', () => {
   // Nothing about a stamp's look comes from its supplier or event: the
-  // passport only shows counts. Trainings vary from stamp to stamp instead.
-  it('varies trainings from stamp to stamp, across the shapes and inks', () => {
-    const looks = Array.from({ length: 40 }, (_, i) => stampLook('training', 'a@example.com', `training-${i}`))
-    expect(new Set(looks.map((l) => l.shape)).size).toBe(STAMP_SHAPES.length)
-    expect(new Set(looks.map((l) => l.ink)).size).toBe(3)
-    for (const look of looks) expect(STAMP_SHAPES).toContain(look.shape)
+  // passport only shows counts. Each kind has one look, and only the tilt
+  // varies from stamp to stamp.
+  it('gives every training the same look: a Royal purple circle', () => {
+    const looks = Array.from({ length: 40 }, (_, i) => stampLook('training', `r${i % 3}@example.com`, `training-${i}`))
+    for (const look of looks) expect(look).toMatchObject({ shape: 'circle', ink: 4 })
+    expect(new Set(looks.map((l) => l.rotate)).size).toBeGreaterThan(10)
   })
-  it('gives fairs, Hub courses and Club Express one look each', () => {
+  it('gives fairs, Hub courses and Club Express one look each, all different', () => {
     expect(stampLook('fair', 'a@example.com', 'f1')).toMatchObject({ shape: 'banner', ink: 2 })
     expect(stampLook('hub', 'a@example.com', 'h1')).toMatchObject({ shape: 'shield', ink: 1 })
     expect(stampLook('hub', 'b@example.com', 'h2')).toMatchObject({ shape: 'shield', ink: 1 })
     expect(stampLook('club', 'a@example.com', 'c1')).toMatchObject({ shape: 'diamond', ink: 3 })
+    const kinds = (['training', 'fair', 'hub', 'club'] as const).map((a) => stampLook(a, 'a@example.com', 'x'))
+    expect(new Set(kinds.map((l) => l.shape)).size).toBe(4)
+    expect(new Set(kinds.map((l) => l.ink)).size).toBe(4)
   })
   it('keeps the same look and tilt for the same rep and stamp', () => {
     expect(stampLook('training', 'a@example.com', 't1')).toEqual(stampLook('training', 'a@example.com', 't1'))

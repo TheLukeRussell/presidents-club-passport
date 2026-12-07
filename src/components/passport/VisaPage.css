@@ -68,6 +68,7 @@
 .visa__endorse--ink-1 { color: var(--color-stamp-1); }
 .visa__endorse--ink-2 { color: var(--color-stamp-2); }
 .visa__endorse--ink-3 { color: var(--color-stamp-3); }
+.visa__endorse--ink-4 { color: var(--color-stamp-4); }
 .visa__reserve { visibility: hidden; }
 
 @keyframes endorse-write {

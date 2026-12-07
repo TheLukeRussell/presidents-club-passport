@@ -1,43 +1,47 @@
-// How each stamp looks. Trainings vary their shape and ink from stamp to
-// stamp, so a full page looks like a well-used passport. Fairs, Hub courses
-// and Club Express each have a shape of their own, so a page reads at a
-// glance. Both come from a seed, as does the tilt, so it looks hand-stamped
-// but never jumps around between reloads. The seed is the rep and the stamp's
-// id, so a look never stands for a supplier or an event: the passport only
-// shows counts.
+// How each stamp looks. Every kind of stamp has one shape and one ink, the
+// same for every rep, so a page reads at a glance: the shape, the ink and the
+// emblem (Stamp.tsx) all say the same thing. Only the tilt varies, seeded by
+// the rep and the stamp's id, so it looks hand-stamped but never jumps around
+// between reloads.
+//
+// Trainings used to vary their shape and ink by supplier, so a page of them
+// looked like entry stamps from different countries. The passport only shows
+// counts now, so that variety stood for nothing, and trainings got a look of
+// their own like the rest.
 
 import type { Activity } from '../config'
-import { hashString, unitFor } from './random'
+import { unitFor } from './random'
 
-export const STAMP_SHAPES = ['circle', 'rect', 'oval', 'hexagon', 'ticket', 'octagon'] as const
-export const STAMP_INKS = 3
-export type StampShape = (typeof STAMP_SHAPES)[number] | 'banner' | 'shield' | 'diamond'
+export type StampShape = 'circle' | 'banner' | 'shield' | 'diamond'
+// The four stamp inks, --color-stamp-1 to --color-stamp-4 in tokens.css.
+export type StampInk = 1 | 2 | 3 | 4
 
 export interface StampLook {
   shape: StampShape
-  ink: 1 | 2 | 3
+  ink: StampInk
   rotate: number // degrees
 }
 
 const MAX_TILT = 9
 
-// Each of the other activities gets one shape and one ink, the same for every rep.
-const ACTIVITY_LOOK: Partial<Record<Activity, Pick<StampLook, 'shape' | 'ink'>>> = {
+// One shape and ink per kind:
+//   training      a circle, the classic entry stamp, in Royal purple (4)
+//   supplier fair a ribbon with notched ends, in navy (2)
+//   Hub course    a crest, in teal (1)
+//   Club Express  a diamond on its point, in Charcoal (3)
+// The two year-end results are seals, not stamps, so theirs are never drawn;
+// they're here so every activity has an answer.
+const LOOKS: Record<Activity, Pick<StampLook, 'shape' | 'ink'>> = {
+  training: { shape: 'circle', ink: 4 },
   fair: { shape: 'banner', ink: 2 },
   hub: { shape: 'shield', ink: 1 },
   club: { shape: 'diamond', ink: 3 },
+  quota: { shape: 'circle', ink: 4 },
+  growth: { shape: 'circle', ink: 4 },
 }
 
-// Six shapes and three inks make 18 training looks. Stepping the ink by one
-// extra each time the shapes come round again means 18 looks in a row never
-// repeat a shape and ink. A training's look is picked from its stamp id.
 export function stampLook(activity: Activity, repEmail: string, stampId: string): StampLook {
   const tilt = unitFor(`${repEmail}|${stampId}`, 0x5a17) * 2 - 1
   const rotate = Math.round(tilt * MAX_TILT * 10) / 10
-  const fixed = ACTIVITY_LOOK[activity]
-  if (fixed) return { ...fixed, rotate }
-  const index = hashString(`${repEmail}|${stampId}`) % 18
-  const shape = STAMP_SHAPES[index % STAMP_SHAPES.length]
-  const ink = (((index + Math.floor(index / STAMP_SHAPES.length)) % STAMP_INKS) + 1) as StampLook['ink']
-  return { shape, ink, rotate }
+  return { ...LOOKS[activity], rotate }
 }

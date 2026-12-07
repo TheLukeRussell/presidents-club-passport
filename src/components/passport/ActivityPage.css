@@ -74,6 +74,7 @@
 .activity__summary--ink-1 { --extra-ink: var(--color-stamp-1); }
 .activity__summary--ink-2 { --extra-ink: var(--color-stamp-2); }
 .activity__summary--ink-3 { --extra-ink: var(--color-stamp-3); }
+.activity__summary--ink-4 { --extra-ink: var(--color-stamp-4); }
 .activity__summary.is-new { animation: extra-new var(--dur-press) var(--ease-out) both; }
 
 @media (prefers-reduced-motion: reduce) {

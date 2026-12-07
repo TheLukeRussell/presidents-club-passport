@@ -56,6 +56,7 @@
 .stamper--ink-1 .stamper__pad { fill: var(--color-stamp-1); }
 .stamper--ink-2 .stamper__pad { fill: var(--color-stamp-2); }
 .stamper--ink-3 .stamper__pad { fill: var(--color-stamp-3); }
+.stamper--ink-4 .stamper__pad { fill: var(--color-stamp-4); }
 
 @keyframes stamper-press {
   0% {

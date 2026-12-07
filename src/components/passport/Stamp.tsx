@@ -1,7 +1,8 @@
-// One stamp: a shape in its ink, tilted a little, with an emblem for the
-// kind of stamp in the middle (a presentation easel for a training, a market
-// stall for a fair, a laptop and mortarboard for a Hub course, a locomotive
-// for Club Express), its name under that, and the program year at the foot.
+// One stamp: its kind's shape in its kind's ink (lib/stamps.ts), tilted a
+// little, with an emblem for the kind in the middle (a presentation easel
+// for a training, a striped tent for a fair, a laptop and mortarboard for a
+// Hub course, a locomotive for Club Express), its name under that, and the
+// program year at the foot.
 // No supplier, event, date or place: the passport only counts what a rep has
 // done, so the emblem is what makes each kind its own. Drawn as SVG so the
 // shape, the emblem, the text and the tilt all scale together.
@@ -56,19 +57,12 @@ interface Layout {
 const name = (text: string, y: number, room: number, max: number, min = 11): Line => ({ text, y, room, size: fitSize(text, room, max, min), kind: 'name' })
 const year = (y: number, size: number, room: number): Line => ({ text: FISCAL_YEAR, y, size, room, kind: 'sub' })
 
-// The widest a training's name can run in each of its shapes, where the name
-// sits, a little under the middle. Round, angled and pointed shapes are
-// narrower there than a rectangle.
-const TRAINING_ROOM: Partial<Record<StampShape, number>> = { circle: 78, rect: 108, oval: 92, hexagon: 96, ticket: 104, octagon: 100 }
-// How far the year's rules reach in each training shape, down near its foot.
-const TRAINING_RULES: Partial<Record<StampShape, number>> = { circle: 31, rect: 44, oval: 34, hexagon: 38, ticket: 42, octagon: 40 }
-
 // Each kind's emblem, name and year, placed so nothing crowds a point, a
 // notch or the narrow end of a shape. The emblem is the biggest thing on the
-// stamp: with no supplier or date, it's what makes each kind its own.
-// Trainings take one of six shapes (lib/stamps.ts); the other three kinds
-// always have their own.
-function layoutFor(activity: Activity, shape: StampShape): Layout {
+// stamp: with no supplier or date, it's what makes each kind its own. Each
+// kind always has the same shape (lib/stamps.ts), so the layout follows from
+// the kind alone.
+function layoutFor(activity: Activity): Layout {
   switch (activity) {
     case 'fair':
       // A ribbon with notched ends: wide, but short top to bottom, so the
@@ -88,11 +82,9 @@ function layoutFor(activity: Activity, shape: StampShape): Layout {
       // Never drawn: the results get seals, not stamps.
       return { icon: { cy: 33, size: 40 }, lines: [name(activity === 'quota' ? 'QUOTA' : 'GROWTH', 70, 100, 16), year(88, 12, 40)], rules: 36 }
     case 'training':
-      return {
-        icon: { cy: 33, size: 40 },
-        lines: [name('TRAINING', 70, TRAINING_ROOM[shape] ?? 92, 16, 12), year(88, 12, 40)],
-        rules: TRAINING_RULES[shape] ?? 34,
-      }
+      // A circle narrows toward its foot, so the name's room and the year's
+      // rules are kept inside the inner ring there.
+      return { icon: { cy: 33, size: 40 }, lines: [name('TRAINING', 70, 78, 16, 12), year(88, 12, 40)], rules: 31 }
   }
 }
 
@@ -168,42 +160,6 @@ function Shape({ shape }: { shape: StampShape }) {
           <circle cx={70} cy={55} r={48} className="stamp__line--light" />
         </>
       )
-    case 'rect':
-      return (
-        <>
-          <rect x={3} y={6} width={134} height={98} rx={3} className="stamp__line--heavy" />
-          <rect x={9} y={12} width={122} height={86} rx={1} className="stamp__line--light" />
-        </>
-      )
-    case 'oval':
-      return (
-        <>
-          <ellipse cx={70} cy={55} rx={66} ry={51} className="stamp__line--heavy" />
-          <ellipse cx={70} cy={55} rx={60} ry={45} className="stamp__line--light" />
-        </>
-      )
-    case 'hexagon':
-      return (
-        <>
-          <polygon points="36,4 104,4 137,55 104,106 36,106 3,55" className="stamp__line--heavy" />
-          <polygon points="39,10 101,10 130,55 101,100 39,100 10,55" className="stamp__line--light" />
-        </>
-      )
-    case 'ticket':
-      // A rectangle with the corners bitten out, like an admission ticket.
-      return (
-        <>
-          <path d="M14 5 H126 A9 9 0 0 0 135 14 V96 A9 9 0 0 0 126 105 H14 A9 9 0 0 0 5 96 V14 A9 9 0 0 0 14 5 Z" className="stamp__line--heavy" />
-          <path d="M16 11 H124 A6 6 0 0 0 129 16 V94 A6 6 0 0 0 124 99 H16 A6 6 0 0 0 11 94 V16 A6 6 0 0 0 16 11 Z" className="stamp__line--light" />
-        </>
-      )
-    case 'octagon':
-      return (
-        <>
-          <polygon points="40,3 100,3 137,32 137,78 100,107 40,107 3,78 3,32" className="stamp__line--heavy" />
-          <polygon points="42,9 98,9 131,35 131,75 98,101 42,101 9,75 9,35" className="stamp__line--light" />
-        </>
-      )
     case 'banner':
       // A ribbon with a V cut into each end, for supplier fairs.
       return (
@@ -233,7 +189,7 @@ function Shape({ shape }: { shape: StampShape }) {
 
 export function Stamp({ stamp, repEmail, landing = false }: Props) {
   const look = stampLook(stamp.activity, repEmail, stamp.id)
-  const { icon, lines, rules } = layoutFor(stamp.activity, look.shape)
+  const { icon, lines, rules } = layoutFor(stamp.activity)
   const yearLine = lines.find((l) => l.kind === 'sub')
   const ref = useRef<SVGSVGElement>(null)
   const words = lines.map((l) => l.text).join('|')

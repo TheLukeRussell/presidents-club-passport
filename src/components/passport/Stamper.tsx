@@ -6,10 +6,11 @@
 // app's own colours, with the rubber pad in the stamp's ink.
 
 import type { CSSProperties } from 'react'
+import type { StampInk } from '../../lib/stamps'
 import './Stamper.css'
 
 interface Props {
-  ink: 1 | 2 | 3
+  ink: StampInk
   // The impression's tilt in degrees, so the stamp lands at the same angle.
   tilt: number
 }
