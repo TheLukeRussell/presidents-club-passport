@@ -14,6 +14,7 @@ import { StandingsScreen } from './components/standings/StandingsScreen'
 import { PROGRAM_YEAR } from './config'
 import { findRep, type Model } from './lib/model'
 import { useApp } from './state/AppState'
+import { lastPassport } from './state/storage'
 
 // Short, for the end of every tab title. The full name is in index.html.
 const PRODUCT = `President’s Club ${PROGRAM_YEAR}`
@@ -94,7 +95,9 @@ export function App() {
         <Routes>
           <Route path="/passport/:repId" element={app.ready ? <PassportScreen /> : <LoadState screen="passport" />} />
           <Route path="/standings" element={app.ready ? <StandingsScreen /> : <LoadState screen="standings" />} />
-          <Route path="*" element={app.ready ? <Navigate to={home} replace /> : <LoadState screen="passport" />} />
+          {/* Home's outline is where home will go: the live site opens on
+              Standings until a passport has been opened in this browser. */}
+          <Route path="*" element={app.ready ? <Navigate to={home} replace /> : <LoadState screen={app.live && !lastPassport() ? 'standings' : 'passport'} />} />
         </Routes>
       </main>
       <ConsentBanner />

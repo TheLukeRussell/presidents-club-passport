@@ -330,12 +330,17 @@
     pointer-events: none;
   }
 }
-/* Under 360 the marks shrink and names drop a size, so "19 stamps" keeps
-   its line and a long name doesn't wrap. */
-@media (max-width: 22.49rem) {
-  .board__row { --marks: calc(6 * 9px + 5 * var(--space-3xs)); column-gap: var(--space-2xs); }
+/* Six marks leave "19 stamps" too little room on narrow phones: it touched
+   the first mark at 360 and ran under it at 320. Under 384 the marks close
+   up; under 360 they shrink too, and names drop a size, so "19 stamps"
+   keeps its line, clear of the marks, and a long name doesn't wrap. */
+@media (max-width: 23.99rem) {
+  .board__row { --marks: calc(6 * 12px + 5 * var(--space-3xs)); }
   .board__row .board__marks { gap: var(--space-3xs); }
-  .board__row .board__mark { width: 9px; height: 9px; }
+}
+@media (max-width: 22.49rem) {
+  .board__row { --marks: calc(6 * 8px + 5 * var(--space-3xs)); column-gap: var(--space-2xs); }
+  .board__row .board__mark { width: 8px; height: 8px; }
   .board__rep { font-size: var(--text-sm); }
 }
 

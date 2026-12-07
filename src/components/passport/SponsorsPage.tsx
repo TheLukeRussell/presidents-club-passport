@@ -2,6 +2,7 @@
 // activity pages. The list is src/data/sponsors.json (see lib/sponsors.ts).
 // A sponsor with a logo shows it; one without gets a tile with its name.
 
+import { useId } from 'react'
 import { PROGRAM_YEAR } from '../../config'
 import { SPONSORS_PAGE } from '../../lib/book'
 import { byTier, cleanSponsors, type Sponsor } from '../../lib/sponsors'
@@ -24,6 +25,25 @@ function Tile({ sponsor }: { sponsor: Sponsor }) {
   )
 }
 
+// One tier, named by its heading. The id comes from useId because the book
+// draws every page twice (once, hidden, to measure it), and a fixed id would
+// then be on the page twice, with the label pointing into the hidden copy.
+function Tier({ tier, sponsors }: { tier: string; sponsors: Sponsor[] }) {
+  const id = useId()
+  return (
+    <section className={`sponsors__tier sponsors__tier--${tier.toLowerCase()}`} aria-labelledby={id}>
+      <h3 id={id} className="sponsors__tier-name">
+        {tier}
+      </h3>
+      <ul className="sponsors__grid">
+        {sponsors.map((sponsor) => (
+          <Tile key={sponsor.name} sponsor={sponsor} />
+        ))}
+      </ul>
+    </section>
+  )
+}
+
 export function SponsorsPage() {
   return (
     <Page kind="visa" label="Sponsoring suppliers" folio={SPONSORS_PAGE} className="sponsors">
@@ -32,18 +52,7 @@ export function SponsorsPage() {
       {GROUPS.length === 0 ? (
         <p className="sponsors__none">Sponsors will be listed here.</p>
       ) : (
-        GROUPS.map(([tier, sponsors]) => (
-          <section key={tier} className={`sponsors__tier sponsors__tier--${tier.toLowerCase()}`} aria-labelledby={`sponsors-${tier.toLowerCase()}`}>
-            <h3 id={`sponsors-${tier.toLowerCase()}`} className="sponsors__tier-name">
-              {tier}
-            </h3>
-            <ul className="sponsors__grid">
-              {sponsors.map((sponsor) => (
-                <Tile key={sponsor.name} sponsor={sponsor} />
-              ))}
-            </ul>
-          </section>
-        ))
+        GROUPS.map(([tier, sponsors]) => <Tier key={tier} tier={tier} sponsors={sponsors} />)
       )}
     </Page>
   )

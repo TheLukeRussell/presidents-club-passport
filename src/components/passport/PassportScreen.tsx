@@ -182,7 +182,9 @@ export function PassportScreen() {
           <h1 id="missing-title" className="passport-missing__title">
             No passport for “{repId}”
           </h1>
-          <p>That rep ID isn’t in the passport data. It may have a typo, or the rep may not be on the sheet.</p>
+          <p>
+            That rep ID isn’t in the passport data. It may have a typo, or {app.live ? 'the attendance import may not have added the rep yet' : 'the rep may not be on the sheet'}.
+          </p>
           <p>
             <Link to="/standings">Find them on the standings</Link>
             {viewAs && viewAs.id !== repId ? (

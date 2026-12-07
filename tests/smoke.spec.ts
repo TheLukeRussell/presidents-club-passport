@@ -289,7 +289,7 @@ test('the demo flow works end to end', async ({ page }, info) => {
   // all six, so a beat later the book turns to the front cover and
   // celebrates there.
   const results = recordButton(page, 'Year-end results')
-  await expect(results).toHaveAccessibleDescription('Quota and growth seals')
+  await expect(results).toHaveAccessibleDescription('Quota and growth results')
   await results.click()
   await expect(page).toHaveURL(/page=9$/)
   const seal = sheet(page, 'Quota seal')

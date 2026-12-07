@@ -36,6 +36,7 @@ const EASE_OUT = 'cubic-bezier(0.16, 1, 0.3, 1)'
 // Reps coming out of a gap fade in right away. Anything still passing over
 // them is opaque and on top, so waiting would only leave holes in the board.
 const FADE_MS = SLIDE_MS / 3
+// Eight columns, or seven when there's no Change column (see since below).
 const COLUMNS = 8
 const OF = ACTIVITIES.length
 
@@ -117,9 +118,11 @@ const RepRow = memo(function RepRow({ row, you, since }: { row: StandingRow; you
         {row.tied ? 'T' : ''}
         {row.rank}
       </td>
-      <td role="cell" className="board__change">
-        <ChangeCell change={row.change} since={since} />
-      </td>
+      {since !== null && (
+        <td role="cell" className="board__change">
+          <ChangeCell change={row.change} since={since} />
+        </td>
+      )}
       <th role="rowheader" scope="row" className="board__rep">
         <Link to={`/passport/${row.rep.id}?page=${DATA_PAGE}`} className="board__link">
           {row.rep.name}
@@ -152,7 +155,7 @@ const RepRow = memo(function RepRow({ row, you, since }: { row: StandingRow; you
 // across every column, so the table still reads row by row. It says how many
 // it hides, and its button opens the next chunk from the top. The button's
 // name also says which places it opens, so two gaps never sound the same.
-function GapRow({ gap, below, total, onOpen }: { gap: Piece; below: boolean; total: number; onOpen: (gap: Piece, span: Span) => void }) {
+function GapRow({ gap, below, total, columns, onOpen }: { gap: Piece; below: boolean; total: number; columns: number; onOpen: (gap: Piece, span: Span) => void }) {
   const count = gap.end - gap.start
   const next = openFrom(gap)
   const all = next.end === gap.end
@@ -161,7 +164,7 @@ function GapRow({ gap, below, total, onOpen }: { gap: Piece; below: boolean; tot
   const places = count === 2 && all ? `${next.start + 1} and ${next.end}` : `${next.start + 1} to ${next.end}`
   return (
     <tr role="row" className={`board__gap${below ? ' is-below' : ''}`}>
-      <td role="cell" colSpan={COLUMNS}>
+      <td role="cell" colSpan={columns}>
         <div className="board__gap-in">
           <svg className="board__gap-mark" viewBox="0 0 4 16" aria-hidden="true">
             <circle cx="2" cy="2" r="1.5" />
@@ -192,12 +195,17 @@ export function Board({ rows, viewAsId, team, query, full, opened, onOpen, onCle
   const bodyRef = useRef<HTMLTableSectionElement>(null)
 
   // Change compares each rank with the board the day before the latest stamps.
+  // With no stamp dates there's nothing to compare with: the live passport
+  // only has counts. Then there's no Change column at all, rather than one
+  // that's always empty and tells screen readers "No change yet" on every
+  // row, as if a change might come.
   const model = ready?.model
   const ctx = ready?.ctx
   const since = useMemo(() => {
     const latest = model && ctx ? lastStampDay(model, ctx) : null
     return latest ? monthDay(dayBefore(latest)) : null
   }, [model, ctx])
+  const columns = since !== null ? COLUMNS : COLUMNS - 1
 
   const cut = lineIndex(rows)
   // Nobody over the line yet. Rather than leave the line hanging off the top,
@@ -424,7 +432,7 @@ export function Board({ rows, viewAsId, team, query, full, opened, onOpen, onCle
 
   const noneRow = (
     <tr key="none" className="board__none" role="row">
-      <td colSpan={COLUMNS} role="cell">
+      <td colSpan={columns} role="cell">
         <span className="board__none-in">
           <svg className="board__none-seal" viewBox="0 0 20 20" aria-hidden="true">
             <circle cx="10" cy="10" r="8.5" />
@@ -439,7 +447,7 @@ export function Board({ rows, viewAsId, team, query, full, opened, onOpen, onCle
   )
   const cutRow = (
     <tr key="cut" className="board__cut" role="row">
-      <td colSpan={COLUMNS} role="cell">
+      <td colSpan={columns} role="cell">
         <span className="board__cut-label">President’s Club line: all six met</span>
       </td>
     </tr>
@@ -453,7 +461,7 @@ export function Board({ rows, viewAsId, team, query, full, opened, onOpen, onCle
     if (piece.kind === 'gap') {
       if (piece.start === cut) body.push(cutRow)
       // Keyed by its end: it shrinks from the top as it opens.
-      body.push(<GapRow key={`gap-${piece.end}`} gap={piece} below={piece.start >= cut} total={rows.length} onOpen={open} />)
+      body.push(<GapRow key={`gap-${piece.end}`} gap={piece} below={piece.start >= cut} total={rows.length} columns={columns} onOpen={open} />)
       continue
     }
     for (let i = piece.start; i < piece.end; i++) {
@@ -491,9 +499,11 @@ export function Board({ rows, viewAsId, team, query, full, opened, onOpen, onCle
         <thead role="rowgroup">
           <tr role="row">
             <th scope="col" role="columnheader">Rank</th>
-            <th scope="col" role="columnheader">
-              Change{since && <span className="visually-hidden"> since {since}</span>}
-            </th>
+            {since !== null && (
+              <th scope="col" role="columnheader">
+                Change<span className="visually-hidden"> since {since}</span>
+              </th>
+            )}
             <th scope="col" role="columnheader">Rep</th>
             <th scope="col" role="columnheader">Team</th>
             <th scope="col" role="columnheader">Met</th>

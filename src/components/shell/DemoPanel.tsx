@@ -136,8 +136,10 @@ export function DemoPanel({ open, onClose }: Props) {
         return ready && recordRep && demoStamp(ready.model, recordRep, 'hub', ready.ctx) ? 'Online course' : 'On the Hub'
       case 'club':
         return 'Today'
+      // Results, not seals: the quota always seals, but some sample reps'
+      // growth target comes in not met (src/data/demo-growth-targets.json).
       case 'quota':
-        return 'Quota and growth seals'
+        return 'Quota and growth results'
     }
   }
 

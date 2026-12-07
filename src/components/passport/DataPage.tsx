@@ -156,7 +156,7 @@ export function DataPage({ rep, row, repCount, ctx }: Props) {
           </div>
           {/* The year-end results, quota and supplier growth: when they come
               in, then a gold seal once one is met. */}
-          <div className="data__stat">
+          <div className="data__stat data__stat--year">
             <dt>Year end</dt>
             <dd className={`data__quota${results.seal ? ' is-met' : ''}`}>
               {results.seal && <GoldSeal size="small" kind={results.seal} />}
