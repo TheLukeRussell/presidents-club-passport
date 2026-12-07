@@ -177,8 +177,8 @@ test('the demo flow works end to end', async ({ page }, info) => {
         'Club Express, page 6 of 10',
         'Quota seal, page 7 of 10',
         'Growth target seal, page 8 of 10',
-        'Sponsoring suppliers, page 9 of 10',
-        'Checklist, page 10 of 10',
+        'Checklist, page 9 of 10',
+        'Sponsoring suppliers, page 10 of 10',
         'Back cover',
       ]),
     )
@@ -244,7 +244,7 @@ test('the demo flow works end to end', async ({ page }, info) => {
   await expect(slip).toBeHidden()
 
   // The checklist has a row for each minimum, and each row turns to its page.
-  await page.goto('./#/passport/hannah-kowalski?page=10')
+  await page.goto('./#/passport/hannah-kowalski?page=9')
   const checklist = sheet(page, 'President’s Club checklist')
   await expect(checklist.locator('.checklist__count')).toHaveText('0 of 6 met')
   await expect(checklist.getByRole('button', { name: 'Supplier growth target: Not yet. Go to page 8' })).toBeVisible()
@@ -254,8 +254,8 @@ test('the demo flow works end to end', async ({ page }, info) => {
   await still(page)
   await expect(sheet(page, 'Supplier fairs')).toBeVisible()
 
-  // The sponsors page, after the seals: each tier, each supplier.
-  await page.goto('./#/passport/hannah-kowalski?page=9')
+  // The sponsors page, the last one: each tier, each supplier.
+  await page.goto('./#/passport/hannah-kowalski?page=10')
   const sponsors = sheet(page, 'Sponsoring suppliers')
   await expect(sponsors.getByRole('heading', { level: 3 })).toHaveText(['Platinum', 'Gold', 'Silver'])
   await expect(sponsors.locator('.sponsors__tier--platinum')).toContainText('Supplier A')
@@ -328,7 +328,7 @@ test('the demo flow works end to end', async ({ page }, info) => {
   }
 
   // The checklist has its QUALIFIED stamp.
-  await page.goto('./#/passport/hannah-kowalski?page=10')
+  await page.goto('./#/passport/hannah-kowalski?page=9')
   await still(page)
   await expect(checklist.locator('.checklist__count')).toHaveText('6 of 6 met')
   await expect(checklist.getByRole('img', { name: 'Qualified for President’s Club 2027' })).toBeVisible()
@@ -962,7 +962,7 @@ test('keyboard focus stays put and the arrows always turn pages', async ({ page 
   await expect(prev(page)).toBeDisabled()
 
   // A checklist row turns to its page from the keyboard too.
-  await page.goto('./#/passport/hannah-kowalski?page=10')
+  await page.goto('./#/passport/hannah-kowalski?page=9')
   await still(page)
   await sheet(page, 'President’s Club checklist').getByRole('button', { name: /^Hub training: 1 of 2\./ }).focus()
   await page.keyboard.press('Enter')
@@ -1182,7 +1182,7 @@ test('every passport page fits on a phone screen', async ({ page }, info) => {
     await page.goto(`./#/passport/${rep}?page=8`)
     await expect(page.locator('.seal-press')).toHaveCount(0, { timeout: 5000 })
     expect(await check(label, rep, 8), `${rep}: the growth result made the book grow`).toBeLessThanOrEqual(before + 0.5)
-    expect(await check(label, rep, 10), `${rep}: qualifying made the book grow`).toBeLessThanOrEqual(before + 0.5)
+    expect(await check(label, rep, 9), `${rep}: qualifying made the book grow`).toBeLessThanOrEqual(before + 0.5)
     await demo(page).click()
     await page.getByRole('button', { name: 'Reset demo' }).click()
     await page.getByRole('button', { name: 'Hide demo' }).click()

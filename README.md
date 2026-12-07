@@ -155,7 +155,7 @@ Alongside those:
 
 ## The sponsors page
 
-Page 9, after the seals and facing the President's Club checklist on the last spread, shows the sponsoring suppliers by tier. They come from `src/data/sponsors.json`:
+Page 10, the last inside page (the right of the last spread, facing the President's Club checklist), shows the sponsoring suppliers by tier. They come from `src/data/sponsors.json`:
 
 ```json
 { "sponsors": [{ "name": "Supplier A", "tier": "Platinum", "logo": "sponsors/supplier-a.svg" }] }

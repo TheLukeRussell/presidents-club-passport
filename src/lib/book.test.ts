@@ -1,6 +1,6 @@
 // Tests for the book's page math: ten inside pages, the covers either side,
 // and spreads of 1|2, 3|4, 5|6, 7|8 and 9|10 on a wide screen: the seals on
-// 7|8, then the sponsors and the checklist as the last two pages.
+// 7|8, then the checklist and the sponsors as the last two pages.
 
 import { describe, expect, it } from 'vitest'
 import { ACTIVITIES } from '../config'
@@ -30,10 +30,10 @@ describe('book', () => {
     expect(BACK_COVER).toBe(11)
     expect(ALL_PAGES).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11])
     expect(PAGES.map((p) => p.page)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
-    expect([DATA_PAGE, QUOTA_PAGE, GROWTH_PAGE, SPONSORS_PAGE, CHECKLIST_PAGE]).toEqual([2, 7, 8, 9, 10])
+    expect([DATA_PAGE, QUOTA_PAGE, GROWTH_PAGE, CHECKLIST_PAGE, SPONSORS_PAGE]).toEqual([2, 7, 8, 9, 10])
   })
 
-  it('gives each activity its own page, then the two seals, then the sponsors and the checklist last', () => {
+  it('gives each activity its own page, then the two seals, then the checklist and the sponsors last', () => {
     expect(Object.fromEntries(ACTIVITIES.map((a) => [a, pageForActivity(a)]))).toEqual({ training: 3, fair: 4, hub: 5, club: 6, quota: 7, growth: 8 })
     expect(PAGES.map((p) => p.name)).toEqual([
       'Inside cover',
@@ -44,8 +44,8 @@ describe('book', () => {
       'Club Express',
       'Quota seal',
       'Growth target seal',
-      'Sponsoring suppliers',
       'President’s Club checklist',
+      'Sponsoring suppliers',
     ])
   })
 
@@ -86,7 +86,7 @@ describe('book', () => {
     expect(pagesInView(2, true)).toEqual([3, 4])
     expect(pagesInView(3, true)).toEqual([5, 6])
     expect(pagesInView(4, true)).toEqual([QUOTA_PAGE, GROWTH_PAGE])
-    expect(pagesInView(5, true)).toEqual([SPONSORS_PAGE, CHECKLIST_PAGE])
+    expect(pagesInView(5, true)).toEqual([CHECKLIST_PAGE, SPONSORS_PAGE])
     expect(pagesInView(6, true)).toEqual([BACK_COVER, null])
     expect(pagesInView(2, false)).toEqual([2])
   })
@@ -98,9 +98,9 @@ describe('book', () => {
     expect(viewLabel(6, true)).toBe('Back cover')
     expect(viewLabel(0, false)).toBe('Cover')
     expect(viewLabel(3, false)).toBe('Supplier trainings, page 3 of 10')
-    expect(viewLabel(9, false)).toBe('Sponsoring suppliers, page 9 of 10')
+    expect(viewLabel(10, false)).toBe('Sponsoring suppliers, page 10 of 10')
     // Short enough to stay on one line in a phone's page bar.
-    expect(viewLabel(10, false)).toBe('Checklist, page 10 of 10')
+    expect(viewLabel(9, false)).toBe('Checklist, page 9 of 10')
     expect(viewLabel(7, false)).toBe('Quota seal, page 7 of 10')
     expect(viewLabel(8, false)).toBe('Growth target seal, page 8 of 10')
     expect(viewLabel(11, false)).toBe('Back cover')

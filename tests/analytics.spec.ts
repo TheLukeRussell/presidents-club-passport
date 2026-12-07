@@ -71,7 +71,7 @@ test('with consent, the passport events go out and say nothing about who', async
   await shown(page).getByRole('button', { name: /^Supplier trainings, stamp 2,/ }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click()
   // activity_clicked, from the checklist.
-  await page.goto('./#/passport/hannah-kowalski?page=10')
+  await page.goto('./#/passport/hannah-kowalski?page=9')
   await shown(page).getByRole('button', { name: /^Hub training:/ }).click()
 
   await expect.poll(() => posthog.named('stamp_viewed').length, { timeout: 15_000 }).toBe(1)
@@ -131,7 +131,7 @@ test('the growth target row on the checklist is tracked as its own activity', as
   await demoWithPostHog(page)
   await consentGiven(page)
   const posthog = await fakePostHog(page)
-  await page.goto('./#/passport/hannah-kowalski?page=10')
+  await page.goto('./#/passport/hannah-kowalski?page=9')
   await shown(page).getByRole('button', { name: /^Supplier growth target:/ }).click()
   await expect.poll(() => posthog.named('activity_clicked').length, { timeout: 15_000 }).toBe(1)
   expect(posthog.named('activity_clicked')[0].properties).toMatchObject({ activity_type: 'growth_target', minimum: 1, from: 'checklist' })

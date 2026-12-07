@@ -82,9 +82,9 @@ test('a passport shows counts, never an event, supplier, date or place', async (
   await expect(data).not.toContainText('Not ranked')
 })
 
-test('the sponsors page sits after the seals, before the checklist', async ({ page }) => {
+test('the sponsors page is the last page, after the checklist', async ({ page }) => {
   await fakeSupabase(page, ROSTER)
-  await page.goto('./#/passport/pat-rivera?page=9')
+  await page.goto('./#/passport/pat-rivera?page=10')
   const sponsors = page.locator('.book__slot').getByRole('region', { name: 'Sponsoring suppliers' })
   await expect(sponsors).toBeVisible()
   for (const tier of ['Platinum', 'Gold', 'Silver']) await expect(sponsors.getByRole('heading', { name: tier })).toBeVisible()

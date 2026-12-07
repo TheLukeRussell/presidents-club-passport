@@ -1,4 +1,4 @@
-/* Page 9, the sponsoring suppliers. Printed on the same security paper as
+/* Page 10, the sponsoring suppliers. Printed on the same security paper as
    the activity pages (VisaPage.css): the heading, a line under it, then a
    block per tier. Platinum tiles are the biggest, two to a row; Gold and
    Silver go three to a row. A tile is solid white over the print, so a
@@ -38,6 +38,8 @@
   list-style: none;
 }
 
+/* A plain hairline all round. The tier's metal is only in the rule beside
+   its name, not along the top of each tile. */
 .sponsors__tile {
   display: grid;
   place-items: center;
@@ -45,7 +47,6 @@
   min-height: var(--tile-height);
   padding: var(--space-2xs) var(--space-xs);
   border: 1px solid var(--color-rule);
-  border-top: 3px solid var(--tier-metal);
   border-radius: var(--radius-card);
   background: var(--ss-paper);
   text-align: center;
