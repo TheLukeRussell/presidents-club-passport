@@ -50,40 +50,15 @@ button.slot:active { transform: translateY(1px); }
   .slot { min-height: 104px; padding-block: var(--space-2xs); }
 }
 
-/* One extra stamp: its name, then the date and how or where. */
-.extra {
-  display: grid;
-  gap: var(--space-3xs);
-  width: 100%;
-  min-height: 44px;
-  padding: var(--space-xs) var(--space-2xs);
-  border: 0;
-  background: transparent;
-  color: var(--color-ink);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-  transition: background-color var(--dur-micro) var(--ease-out);
-}
-@media (hover: hover) { .extra:hover { background: var(--color-paper); } }
-.extra:focus-visible { outline: 2px solid var(--color-focus); outline-offset: -2px; }
-.extra__name { font-weight: 700; line-height: 1.25; }
-.extra__meta { font-size: var(--text-sm); line-height: 1.3; color: var(--color-ink-2); }
-
-/* Today's stamp landing on a full page: the new row flashes a tint of the
-   stamp's ink, then settles back to the paper. */
-.extra--ink-1 { --extra-ink: var(--color-stamp-1); }
-.extra--ink-2 { --extra-ink: var(--color-stamp-2); }
-.extra--ink-3 { --extra-ink: var(--color-stamp-3); }
+/* Today's stamp landing on a full page: the count under the slots flashes a
+   tint of the stamp's ink, then settles back to the paper. */
 @keyframes extra-new {
   0%, 55% { background-color: color-mix(in oklab, var(--extra-ink) 18%, transparent); }
   100% { background-color: transparent; }
 }
-.extra.is-new { animation: extra-new var(--dur-press) var(--ease-out) both; }
 
 @media (prefers-reduced-motion: reduce) {
-  button.slot, .extra { transition: none; }
-  .extra.is-new { animation: none; }
+  button.slot { transition: none; }
 }
 
 /* High contrast: the dashed outline in the system's text colour, and the

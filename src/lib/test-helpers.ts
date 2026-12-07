@@ -1,8 +1,10 @@
 // Builds small fake sheets for the tests, so each one reads like a story:
 // sheet({ Ana: '3 in person, 1 virtual, 2 fairs, 1 hub, Club Express Fall' }).
+// "quota" seals the quota; "growth" and "growth not met" bring in a supplier
+// growth-target result.
 
 import { ACTIVITIES, CLUB_EXPRESS, DEMO_TODAY, FISCAL_YEAR, HUB_COURSES, SUPPLIERS, type Activity } from '../config'
-import type { PassportData, RepRow, StampRow } from '../data/types'
+import type { GrowthRow, PassportData, RepRow, StampRow } from '../data/types'
 import { buildModel, findRep, repIdFromEmail, type Model, type Rep } from './model'
 import type { StandingRow } from './ranking'
 import { repStats, statusOf, type Context, type RepStats } from './rules'
@@ -27,8 +29,8 @@ export function repRow(name: string, team = 'POSB', start = ''): RepRow {
 
 // One stamp with sensible defaults for its activity. Pass `over` to change
 // any column.
-export function stampRow(name: string, activity: Activity, date: string, over: Partial<StampRow> = {}): StampRow {
-  const base: Record<Activity, Omit<StampRow, 'rep_email' | 'activity' | 'date'>> = {
+export function stampRow(name: string, activity: Exclude<Activity, 'growth'>, date: string, over: Partial<StampRow> = {}): StampRow {
+  const base: Record<Exclude<Activity, 'growth'>, Omit<StampRow, 'rep_email' | 'activity' | 'date'>> = {
     training: { event: 'Zebra solutions workshop', supplier: 'Zebra', format: 'in person', location: 'Greenville' },
     fair: { event: 'Supplier fair', supplier: '', format: 'in person', location: 'Atlanta' },
     hub: { event: HUB_COURSES[0].event, supplier: HUB_COURSES[0].supplier, format: '', location: '' },
@@ -74,9 +76,17 @@ export function stampsFor(name: string, story: string): StampRow[] {
     } else if (/^(club express )?fall$/.test(part)) rows.push(stampRow(name, 'club', FALL.date))
     else if (/^(club express )?spring$/.test(part)) rows.push(stampRow(name, 'club', SPRING.date))
     else if (part === 'quota') rows.push(stampRow(name, 'quota', DEMO_TODAY))
-    else throw new Error(`test-helpers: no idea what “${part}” means`)
+    else if (part !== 'growth' && part !== 'growth not met') throw new Error(`test-helpers: no idea what “${part}” means`)
   }
   return rows
+}
+
+// The supplier growth-target result in a story, if it has one.
+export function growthFor(name: string, story: string): GrowthRow | null {
+  const parts = story.split(',').map((p) => p.trim().toLowerCase())
+  if (parts.includes('growth')) return { rep_email: emailOf(name), met: true }
+  if (parts.includes('growth not met')) return { rep_email: emailOf(name), met: false }
+  return null
 }
 
 export interface Who {
@@ -90,12 +100,15 @@ export type Cast = Record<string, string | Who>
 export function sheet(cast: Cast, extra: StampRow[] = []): PassportData {
   const reps: RepRow[] = []
   const stamps: StampRow[] = []
+  const growth: GrowthRow[] = []
   for (const [name, entry] of Object.entries(cast)) {
     const who = typeof entry === 'string' ? { did: entry } : entry
     reps.push(repRow(name, who.team, who.start))
     stamps.push(...stampsFor(name, who.did ?? ''))
+    const result = growthFor(name, who.did ?? '')
+    if (result) growth.push(result)
   }
-  return { reps, stamps: [...stamps, ...extra] }
+  return { reps, stamps: [...stamps, ...extra], growth }
 }
 
 export const modelOf = (cast: Cast, extra: StampRow[] = []): Model => buildModel(sheet(cast, extra))

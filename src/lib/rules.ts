@@ -1,8 +1,8 @@
 // The qualifying rules: what each stamp counts toward, which minimums a rep
 // has met, and which ones can't be met any more. Pure functions, no React.
 
-import { ACTIVITIES, CLUB_EXPRESS, MINIMUMS, QUOTA_DATE, type Activity } from '../config'
-import { stampsOf, type Model, type Rep, type Stamp } from './model'
+import { ACTIVITIES, CLUB_EXPRESS, MINIMUMS, QUOTA_DATE, isResult, type Activity } from '../config'
+import { growthOf, stampsOf, type Model, type Rep, type Stamp } from './model'
 
 export interface Context {
   today: string // YYYY-MM-DD
@@ -16,21 +16,23 @@ export interface Progress {
   met: boolean
   short: number // how many more it takes, 0 once met
   // False once the minimum can't be met this year: a Club Express event
-  // that's been and gone without them, or anything still short once the
-  // year closes.
+  // that's been and gone without them, a supplier growth target that came
+  // in not met, or anything still short once the year closes.
   reachable: boolean
 }
 
 export interface RepStats {
   progress: Record<Activity, Progress>
-  met: number // minimums met, 0 to 5
-  total: number // every stamp, the gold seal included
-  activitiesDone: boolean // all four besides quota
-  qualified: boolean // all five
+  met: number // minimums met, 0 to 6
+  total: number // every stamp, both seals included
+  activitiesDone: boolean // all four activities, whatever the year-end results
+  qualified: boolean // all six
   outOfReach: Activity[]
 }
 
-// Stamps dated after today haven't happened yet, so they don't count.
+// Stamps dated after today haven't happened yet, so they don't count. The
+// live passport's stamps have no date (it only has counts, and Supabase
+// refuses a stamp dated after today), so they always count.
 export function countedStamps(model: Model, rep: Rep, ctx: Context): Stamp[] {
   return stampsOf(model, rep).filter((stamp) => stamp.date <= ctx.today)
 }
@@ -76,6 +78,15 @@ export function countingStamps(activity: Activity, stamps: Stamp[]): Stamp[] {
   return mine
 }
 
+// The supplier growth target isn't stamped: it's a result that comes in met
+// or not met once the year closes. Not met is final, so it's out of reach.
+function growthProgress(result: boolean | null, ctx: Context): Progress {
+  const met = result === true
+  const minimum = MINIMUMS.growth
+  const reachable = met || (result === null && ctx.today <= QUOTA_DATE)
+  return { activity: 'growth', stamps: [], counted: met ? 1 : 0, minimum, met, short: met ? 0 : minimum, reachable }
+}
+
 function progressOf(activity: Activity, all: Stamp[], ctx: Context): Progress {
   const stamps = all.filter((s) => s.activity === activity)
   const counted = countingStamps(activity, stamps).length
@@ -89,21 +100,24 @@ function progressOf(activity: Activity, all: Stamp[], ctx: Context): Progress {
 
 export function repStats(model: Model, rep: Rep, ctx: Context): RepStats {
   const all = countedStamps(model, rep, ctx)
-  const progress = Object.fromEntries(ACTIVITIES.map((a) => [a, progressOf(a, all, ctx)])) as Record<Activity, Progress>
+  const growth = growthOf(model, rep, ctx.today)
+  const progress = Object.fromEntries(
+    ACTIVITIES.map((a) => [a, a === 'growth' ? growthProgress(growth, ctx) : progressOf(a, all, ctx)]),
+  ) as Record<Activity, Progress>
   const met = ACTIVITIES.filter((a) => progress[a].met).length
-  const activitiesDone = ACTIVITIES.every((a) => a === 'quota' || progress[a].met)
+  const activitiesDone = ACTIVITIES.every((a) => isResult(a) || progress[a].met)
   return {
     progress,
     met,
-    total: all.length,
+    total: all.length + (progress.growth.met ? 1 : 0),
     activitiesDone,
     qualified: met === ACTIVITIES.length,
     outOfReach: ACTIVITIES.filter((a) => !progress[a].reachable),
   }
 }
 
-// What's still missing, in activity order. Quota is in here too: it's the
-// one a rep can't schedule.
+// What's still missing, in activity order. The year-end results are in here
+// too, though a rep can't schedule either one.
 export function stillNeeded(stats: RepStats): Progress[] {
   return ACTIVITIES.map((a) => stats.progress[a]).filter((p) => !p.met)
 }
@@ -111,7 +125,7 @@ export function stillNeeded(stats: RepStats): Progress[] {
 export type Status = 'qualified' | 'on-track' | 'out-of-reach' | 'to-go'
 
 // One word for where a rep stands. On track means every activity is done and
-// only the quota result is left to come.
+// only year-end results are left to come.
 export function statusOf(stats: RepStats): Status {
   if (stats.qualified) return 'qualified'
   if (stats.outOfReach.length) return 'out-of-reach'
@@ -120,10 +134,12 @@ export function statusOf(stats: RepStats): Status {
 }
 
 // The latest day anyone earned a stamp, up to today. Standings measures
-// "change" against the board as it stood the day before.
+// "change" against the board as it stood the day before. The live passport's
+// stamps have no dates, so it has no change to show.
 export function lastStampDay(model: Model, ctx: Context): string | null {
   for (let i = model.stamps.length - 1; i >= 0; i--) {
-    if (model.stamps[i].date <= ctx.today) return model.stamps[i].date
+    const { date } = model.stamps[i]
+    if (date && date <= ctx.today) return date
   }
   return null
 }

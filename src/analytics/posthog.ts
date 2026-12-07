@@ -1,33 +1,32 @@
-// PostHog for the passport: five events, nothing automatic, nothing before
+// PostHog for the passport: four events, nothing automatic, nothing before
 // consent.
 //
 //   passport_viewed     a passport opens (once per rep per visit to the screen)
-//   signed_in           a rep signs in, by link or code (not on reload)
 //   stamp_viewed        a stamp's detail slip opens
 //   activity_clicked    a checklist row is tapped to jump to that activity
-//   passport_completed  a rep has all five minimums (once per rep per browser)
+//   passport_completed  the demo only: a Record took a sample rep to all six
 //
 // posthog-js isn't downloaded until there's consent and a key in config.js.
-// Events from before then are dropped, not queued. People are identified by
-// their Supabase user id, never their email, and person profiles are only
-// made for signed-in reps. Autocapture, pageviews, session replay, surveys,
-// heatmaps, feature flags and outside scripts are all off here, whatever the
-// project's own settings say.
+// Events from before then are dropped, not queued. Nobody signs in, so
+// nobody is identified: every visitor is an anonymous browser id, and no
+// person profiles are made. Who has qualified comes from Supabase instead
+// (the posthog schema's views), not from who happened to open a passport.
+// Autocapture, pageviews, session replay, surveys, heatmaps, feature flags
+// and outside scripts are all off here, whatever the project's own settings say.
 
 import type { PostHog } from 'posthog-js'
 import { runtime } from '../runtime'
 import { consentNow, onConsentChange } from './consent'
 
-export type PassportEvent = 'passport_viewed' | 'signed_in' | 'stamp_viewed' | 'activity_clicked' | 'passport_completed'
+export type PassportEvent = 'passport_viewed' | 'stamp_viewed' | 'activity_clicked' | 'passport_completed'
 type Props = Record<string, string | number | boolean | null>
 
 let posthog: PostHog | null = null
 let starting: Promise<PostHog | null> | null = null
-let identity: { userId: string; props: Props } | null = null
 
 // Rep IDs in the address are made from their names (#/passport/hannah-kowalski),
-// and a sign-in link carries a one-time ?code=. Neither goes to PostHog: the
-// rep part becomes :rep and the code is dropped.
+// so they don't go to PostHog: the rep part becomes :rep. A stray ?code= (an
+// old sign-in link) is dropped too.
 export function scrubUrl(value: unknown): unknown {
   if (typeof value !== 'string' || !value) return value
   try {
@@ -62,7 +61,7 @@ function start(): Promise<PostHog | null> {
   starting ??= import('posthog-js').then(({ default: ph }) => {
     ph.init(settings.key, {
       api_host: settings.host,
-      // Only signed-in reps get a person profile; demo visitors stay anonymous.
+      // Nobody is identified, so no person profiles are made.
       person_profiles: 'identified_only',
       persistence: 'localStorage',
       autocapture: false,
@@ -82,11 +81,10 @@ function start(): Promise<PostHog | null> {
       before_send: (event) => scrubEvent(event),
     })
     // The demo and the live passport never share an id. Going from one to
-    // the other in this browser starts as someone new, so demo activity is
-    // never merged into a rep when they sign in, and the demo never speaks
-    // for a rep who signed in here before.
+    // the other in this browser starts as someone new. A browser that was
+    // identified back when the live passport had sign-in starts fresh too.
     const previous = ph.get_property('app_mode')
-    if ((previous && previous !== runtime.mode) || (runtime.mode === 'demo' && ph.get_property('$user_state') === 'identified')) ph.reset()
+    if ((previous && previous !== runtime.mode) || ph.get_property('$user_state') === 'identified') ph.reset()
     ph.register({ app_mode: runtime.mode })
     posthog = ph
     // "No thanks" may have been clicked while this was downloading.
@@ -146,14 +144,10 @@ const allowed = () => runtime.posthog !== null && consentNow() === 'granted'
 // With consent, PostHog may still be downloading when the first event
 // happens (the passport opening, say), so wait for it. Without consent the
 // event is dropped.
-// Before anything is sent, the signed-in rep is identified if PostHog
-// doesn't already know them (a reset, or consent given after sign-in), so
-// no event of theirs goes out anonymous.
 function whenReady(send: (ph: PostHog) => void) {
   if (!allowed()) return
   void start().then((ph) => {
     if (!ph || !allowed() || ph.has_opted_out_capturing()) return
-    if (identity && ph.get_distinct_id() !== identity.userId) ph.identify(identity.userId, identity.props)
     send(ph)
   })
 }
@@ -163,48 +157,3 @@ function whenReady(send: (ph: PostHog) => void) {
 export function track(event: PassportEvent, props: Props = {}) {
   whenReady((ph) => ph.capture(event, { ...props, app_mode: runtime.mode }))
 }
-
-// The signed-in rep, by Supabase user id. Remembered so it applies as soon as
-// analytics starts, if consent comes after sign-in.
-export function identify(userId: string, props: Props = {}) {
-  identity = { userId, props }
-  whenReady((ph) => {
-    if (ph.get_distinct_id() === userId && Object.keys(props).length) ph.setPersonProperties(props)
-  })
-}
-
-// passport_completed for a signed-in rep, once per rep per browser. The
-// marker is only written once the event has really gone, so a rep who
-// qualified before saying yes to analytics is counted on their next visit.
-const COMPLETED_KEY = 'pcp-analytics-v1'
-function completedHere(): string[] {
-  try {
-    const value = JSON.parse(window.localStorage.getItem(COMPLETED_KEY) ?? '{}') as { completed?: unknown }
-    return Array.isArray(value.completed) ? value.completed.filter((id): id is string => typeof id === 'string') : []
-  } catch {
-    return []
-  }
-}
-export function trackCompletion(userId: string, props: Props) {
-  whenReady((ph) => {
-    const done = completedHere()
-    if (done.includes(userId)) return
-    ph.capture('passport_completed', props, { $set_once: { passport_completed_on: props.as_of ?? null } })
-    try {
-      window.localStorage.setItem(COMPLETED_KEY, JSON.stringify({ completed: [...done, userId] }))
-    } catch {
-      // Blocked: it may be sent again next visit. Dashboards count people, not events.
-    }
-  })
-}
-
-// Signing out: forget who they were, so the next person on this browser
-// isn't counted as them.
-export function forgetIdentity() {
-  identity = null
-  if (posthog && posthog.get_property('$user_state') === 'identified') {
-    posthog.reset()
-    posthog.register({ app_mode: runtime.mode })
-  }
-}
-

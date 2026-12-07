@@ -8,7 +8,7 @@ import { fakeRow, modelOf, stampRow, TODAY } from './test-helpers'
 
 // Everything but the quota, and everything with it.
 const DONE = '4 in person, 2 fairs, 2 hub, fall, spring'
-const ALL = `${DONE}, quota`
+const ALL = `${DONE}, quota, growth`
 
 const order = (rows: ReturnType<typeof standings>) => rows.map((r) => `${r.rank}${r.tied ? 'T' : ''} ${r.rep.name}`)
 
@@ -151,11 +151,11 @@ describe('dayBefore', () => {
 
 describe('lineIndex', () => {
   it('falls after the last qualified rep', () => {
-    expect(lineIndex([fakeRow('A', 1, { met: 5 }), fakeRow('B', 2, { met: 5 }), fakeRow('C', 3, { met: 4 })])).toBe(2)
+    expect(lineIndex([fakeRow('A', 1, { met: 6 }), fakeRow('B', 2, { met: 6 }), fakeRow('C', 3, { met: 5 })])).toBe(2)
   })
   it('sits at the top when nobody has qualified, and at the bottom when everyone has', () => {
-    expect(lineIndex([fakeRow('A', 1, { met: 4 }), fakeRow('B', 2)])).toBe(0)
-    expect(lineIndex([fakeRow('A', 1, { met: 5 }), fakeRow('B', 1, { met: 5 })])).toBe(2)
+    expect(lineIndex([fakeRow('A', 1, { met: 5 }), fakeRow('B', 2)])).toBe(0)
+    expect(lineIndex([fakeRow('A', 1, { met: 6 }), fakeRow('B', 1, { met: 6 })])).toBe(2)
     expect(lineIndex([])).toBe(0)
   })
   it('matches a real board', () => {
@@ -168,7 +168,7 @@ describe('lineIndex', () => {
 describe('figuresFor', () => {
   it('counts qualified, activities done and the average stamps', () => {
     const rows = standings(modelOf({ Ana: ALL, Ben: DONE, Cy: '2 fairs', Di: '' }), TODAY)
-    expect(figuresFor(rows)).toEqual({ qualified: 1, activitiesDone: 2, averageStamps: (11 + 10 + 2 + 0) / 4, reps: 4 })
+    expect(figuresFor(rows)).toEqual({ qualified: 1, activitiesDone: 2, averageStamps: (12 + 10 + 2 + 0) / 4, reps: 4 })
   })
   it('works on whatever rows are showing, and has no average for none', () => {
     expect(figuresFor([])).toEqual({ qualified: 0, activitiesDone: 0, averageStamps: null, reps: 0 })

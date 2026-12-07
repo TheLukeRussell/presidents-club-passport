@@ -4,13 +4,28 @@
 // too (see useTilt.ts).
 
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
-import { Link, Navigate, useParams, useSearchParams } from 'react-router'
+import { Link, useParams, useSearchParams } from 'react-router'
 import { track } from '../../analytics/posthog'
 import { usePassportViewed } from '../../analytics/usePassportViewed'
-import { ACTIVITIES, type Activity } from '../../config'
-import { activityTypeOf } from '../../data/activity-types'
-import { BACK_COVER, CHECKLIST_PAGE, DATA_PAGE, PAGES, SEAL_PAGE, pageForActivity, pageForView, pagesInView, parsePage, viewCount, viewForPage, viewLabel } from '../../lib/book'
-import { findRep, type Stamp } from '../../lib/model'
+import { ACTIVITIES, type Activity, type SlotActivity } from '../../config'
+import { activityTypeOf, analyticsType } from '../../data/activity-types'
+import {
+  BACK_COVER,
+  CHECKLIST_PAGE,
+  DATA_PAGE,
+  GROWTH_PAGE,
+  PAGES,
+  QUOTA_PAGE,
+  SPONSORS_PAGE,
+  pageForActivity,
+  pageForView,
+  pagesInView,
+  parsePage,
+  viewCount,
+  viewForPage,
+  viewLabel,
+} from '../../lib/book'
+import { findRep } from '../../lib/model'
 import { landingKey } from '../../lib/demo'
 import { useApp } from '../../state/AppState'
 import { useReducedMotion, useSpread } from '../../state/useMedia'
@@ -23,14 +38,15 @@ import { DataPage } from './DataPage'
 import { NotesPage } from './NotesPage'
 import { PassportPicker } from './PassportPicker'
 import { SealPage } from './SealPage'
-import { StampDetail } from './StampDetail'
+import { SponsorsPage } from './SponsorsPage'
+import { StampDetail, type OpenStamp } from './StampDetail'
 import { isPinchZoomed, usePinchZoom } from './usePinchZoom'
 import { useTilt } from './useTilt'
 import './PassportScreen.css'
 
 // How far a finger has to travel sideways before it counts as a swipe.
 const SWIPE_PX = 48
-// After the last stamp of the five lands, a beat to read its endorsement
+// After the last stamp or seal of the six lands, a beat to read its endorsement
 // before the book turns to the cover for the celebration.
 const READ_MS = 1100
 // Places where the arrow keys move a text cursor, so they keep them.
@@ -44,7 +60,7 @@ export function PassportScreen() {
   const spread = useSpread()
   const reduced = useReducedMotion()
   const zoomed = usePinchZoom()
-  const [detail, setDetail] = useState<Stamp | null>(null)
+  const [detail, setDetail] = useState<OpenStamp | null>(null)
   const swipe = useRef<{ x: number; y: number; id: number } | null>(null)
   const swiped = useRef(false)
   const tilt = useTilt(reduced)
@@ -71,7 +87,18 @@ export function PassportScreen() {
   const view = viewForPage(page, spread)
   const last = viewCount(spread) - 1
 
-  usePassportViewed(rep?.id, board, viewAs.id, page)
+  // In the demo you're viewing as someone, so a passport is yours or not.
+  // The live passport is public and nobody signs in, so it's neither.
+  usePassportViewed(rep?.id, board, app.live ? null : (viewAs?.id ?? null), page)
+
+  // The live passport remembers the last one opened here, for the top bar's
+  // Passport link and the next visit, and plays a qualified rep's cover
+  // celebration the first time this browser opens it.
+  const { live, openedPassport } = app
+  const openId = rep?.id
+  useEffect(() => {
+    if (live && openId) openedPassport(openId)
+  }, [live, openId, openedPassport])
 
   const goToView = useCallback(
     (next: number) => {
@@ -107,7 +134,7 @@ export function PassportScreen() {
     return () => window.removeEventListener('keydown', onKey)
   }, [detail, goToView, view])
 
-  // A Record that met the fifth minimum leaves the cover's celebration to
+  // A Record that met the sixth minimum leaves the cover's celebration to
   // play. Once the stamp moment on the page in front of you has landed, the
   // book turns to the front cover, and it plays there (Cover.tsx). Only a
   // moment that's showing holds it back: a rep recorded from Standings gets
@@ -129,7 +156,7 @@ export function PassportScreen() {
 
   // A checklist row turns to its page and puts focus on that page, not on
   // whichever page of the spread comes first. When the page is already
-  // showing (quota's, next to the checklist on a spread), focus goes there now.
+  // showing, focus goes there now.
   const focusPage = useRef<number | null>(null)
   const takeFocusPage = useCallback(() => {
     const page = focusPage.current
@@ -148,12 +175,6 @@ export function PassportScreen() {
     page.focus({ preventScroll: true })
   }
 
-  // The live passport is only ever your own. Any other rep's address (an old
-  // link from the demo, say) opens yours on the same page.
-  if (app.live && repId !== viewAs.id) {
-    return <Navigate to={`/passport/${viewAs.id}${page ? `?page=${page}` : ''}`} replace />
-  }
-
   if (!rep) {
     return (
       <div className="container">
@@ -163,7 +184,14 @@ export function PassportScreen() {
           </h1>
           <p>That rep ID isn’t in the passport data. It may have a typo, or the rep may not be on the sheet.</p>
           <p>
-            <Link to="/standings">Find them on the standings</Link> or <Link to={`/passport/${viewAs.id}`}>open {viewAs.name}’s passport</Link>.
+            <Link to="/standings">Find them on the standings</Link>
+            {viewAs && viewAs.id !== repId ? (
+              <>
+                {' '}
+                or <Link to={`/passport/${viewAs.id}`}>open {viewAs.name}’s passport</Link>
+              </>
+            ) : null}
+            .
           </p>
         </section>
       </div>
@@ -192,23 +220,19 @@ export function PassportScreen() {
     }
     if (p === 1) return <NotesPage />
     if (p === BACK_COVER) return <BackCover rep={rep} still={still} onFront={() => goToView(0)} />
-    // No rank in the live passport: a rep can only see their own stamps, so
-    // there's nobody to rank them against.
-    if (p === DATA_PAGE) return <DataPage rep={rep} row={row} repCount={app.live ? null : board.length} ctx={ctx} />
+    if (p === DATA_PAGE) return <DataPage rep={rep} row={row} repCount={board.length} ctx={ctx} />
+    if (p === SPONSORS_PAGE) return <SponsorsPage />
     if (p === CHECKLIST_PAGE) {
-      // On a spread the seal page sits beside the checklist, so while the seal
-      // is being pressed the checklist holds quota back. On a phone it never
-      // needs to: page 7 isn't showing during the press.
-      const holdQuota = landing('quota') && pagesInView(view, spread).includes(SEAL_PAGE)
       // activity_clicked: a checklist row, the one place an activity is a
       // button. Named by the stamp type its minimum counts, the same names
-      // as Supabase's activities.type.
+      // as Supabase's activities.type, or growth_target for the supplier
+      // growth target, which has a table of its own.
       const onGo = (target: number) => {
         const activity = PAGES[target - 1]?.activity
         if (activity) {
           const progress = stats.progress[activity]
           track('activity_clicked', {
-            activity_type: activityTypeOf(activity, 'in person'),
+            activity_type: analyticsType(activity, 'in person'),
             counted: progress.counted,
             minimum: progress.minimum,
             met: progress.met,
@@ -217,12 +241,13 @@ export function PassportScreen() {
         }
         goToPage(target)
       }
-      return <ChecklistPage rep={rep} stats={stats} ctx={ctx} still={still} holdQuota={holdQuota} onGo={onGo} />
+      return <ChecklistPage rep={rep} stats={stats} ctx={ctx} still={still} onGo={onGo} />
     }
-    if (p === SEAL_PAGE) {
-      return <SealPage rep={rep} stats={stats} ctx={ctx} landing={landing('quota')} onLanded={onLanded.quota} still={still} />
+    if (p === QUOTA_PAGE || p === GROWTH_PAGE) {
+      const result = p === QUOTA_PAGE ? 'quota' : 'growth'
+      return <SealPage result={result} rep={rep} stats={stats} landing={landing(result)} onLanded={onLanded[result]} still={still} />
     }
-    const activity = PAGES[p - 1].activity as Exclude<Activity, 'quota'>
+    const activity = PAGES[p - 1].activity as SlotActivity
     return (
       <ActivityPage
         page={p}
@@ -232,16 +257,15 @@ export function PassportScreen() {
         ctx={ctx}
         landing={landing(activity)}
         onLanded={onLanded[activity]}
-        onOpen={(stamp) => {
-          // stamp_viewed: the detail slip opens. What it is, not who has it.
+        onOpen={(stamp, number) => {
+          // stamp_viewed: the detail slip opens. What kind of stamp it is and
+          // where it sits, not who has it or what the event was.
           track('stamp_viewed', {
-            activity_type: activityTypeOf(stamp.activity, stamp.format),
-            activity_title: stamp.event,
-            supplier: stamp.supplier || null,
-            earned_at: stamp.date,
+            activity_type: activityTypeOf(activity, stamp.format),
+            stamp_number: number,
             page: p,
           })
-          setDetail(stamp)
+          setDetail({ stamp, number })
         }}
         still={still}
       />
@@ -285,7 +309,7 @@ export function PassportScreen() {
   return (
     <div className={`passport container${spread && (view === 0 || view === last) ? ' is-closed' : ''}${zoomed ? ' is-zoomed' : ''}`}>
       <h1 className="visually-hidden">{rep.name}’s passport</h1>
-      {!app.live && <PassportPicker model={model} rep={rep} page={page} />}
+      <PassportPicker model={model} rep={rep} page={page} />
       <div
         ref={tiltRef}
         className="passport__stage"
@@ -338,7 +362,7 @@ export function PassportScreen() {
         </button>
       </nav>
 
-      <StampDetail stamp={detail} model={model} rep={rep} showReps={!app.live} onClose={() => setDetail(null)} />
+      <StampDetail open={detail} model={model} rep={rep} onClose={() => setDetail(null)} />
     </div>
   )
 }

@@ -54,27 +54,40 @@ export function writeSaved(saved: SavedDemo): boolean {
   }
 }
 
-// The live passport remembers, per signed-in user, that this browser has
-// played the cover's celebration, so it plays once rather than on every
-// visit. Its own key: the demo's Reset wipes pcp-demo-v1, and this isn't
-// demo state. Blocked storage just means it may play again.
+// The live passport remembers two things in this browser, under its own key
+// (the demo's Reset wipes pcp-demo-v1, and this isn't demo state): the last
+// passport opened, so the top bar's Passport link and the next visit go
+// back to it, and which reps' cover celebrations have played here, so each
+// plays once rather than on every visit. Rep ids, nothing more. Blocked
+// storage just means it's forgotten.
 const LIVE_KEY = 'pcp-live-v1'
 
-function readCelebrated(): string[] {
+interface LiveMemory {
+  celebrated: string[]
+  lastPassport: string | null
+}
+
+function readLive(): LiveMemory {
   try {
-    const value = JSON.parse(window.localStorage.getItem(LIVE_KEY) ?? '{}') as { celebrated?: unknown }
-    return Array.isArray(value.celebrated) ? value.celebrated.filter((id): id is string => typeof id === 'string') : []
+    const value = JSON.parse(window.localStorage.getItem(LIVE_KEY) ?? '{}') as { celebrated?: unknown; lastPassport?: unknown }
+    return {
+      celebrated: Array.isArray(value.celebrated) ? value.celebrated.filter((id): id is string => typeof id === 'string') : [],
+      lastPassport: typeof value.lastPassport === 'string' ? value.lastPassport : null,
+    }
   } catch {
-    return []
+    return { celebrated: [], lastPassport: null }
   }
 }
 
-export const celebratedBefore = (userId: string) => readCelebrated().includes(userId)
-
-export function noteCelebrated(userId: string) {
+function writeLive(change: Partial<LiveMemory>) {
   try {
-    window.localStorage.setItem(LIVE_KEY, JSON.stringify({ celebrated: [...new Set([...readCelebrated(), userId])] }))
+    window.localStorage.setItem(LIVE_KEY, JSON.stringify({ ...readLive(), ...change }))
   } catch {
-    // Blocked. It may play again next time, which is harmless.
+    // Blocked or full. A celebration may play again, which is harmless.
   }
 }
+
+export const celebratedBefore = (repId: string) => readLive().celebrated.includes(repId)
+export const noteCelebrated = (repId: string) => writeLive({ celebrated: [...new Set([...readLive().celebrated, repId])] })
+export const lastPassport = () => readLive().lastPassport
+export const rememberPassport = (repId: string) => writeLive({ lastPassport: repId })

@@ -2,7 +2,7 @@
 // the year where the crest would be, PASSPORT under it, then whose it is.
 // Kept to those few lines on purpose; the team and the fiscal year live
 // inside, on the data page.
-// Gold foil on navy leather. Once all five minimums are met, the President's
+// Gold foil on navy leather. Once all six minimums are met, the President's
 // Club seal is pressed in under the year: the passport is complete. Until
 // then a blind ring marks the spot. The moment it's earned the cover
 // celebrates: the seal drops in, gold bursts out from under it and the foil
@@ -20,7 +20,7 @@ import './Cover.css'
 
 interface Props {
   rep: Rep
-  // All five minimums met, so the cover carries the President's Club seal.
+  // All six minimums met, so the cover carries the President's Club seal.
   qualified: boolean
   // The fifth minimum just landed: play the celebration, then say so.
   celebrating: boolean
@@ -57,7 +57,7 @@ export function Cover({ rep, qualified, celebrating, onCelebrated, onOpen, still
             size="small"
             kind="club"
             blind={!qualified}
-            label={qualified ? 'President’s Club seal: all five minimums met' : undefined}
+            label={qualified ? 'President’s Club seal: all six minimums met' : undefined}
             className="cover__seal"
           />
         </span>
@@ -68,7 +68,7 @@ export function Cover({ rep, qualified, celebrating, onCelebrated, onOpen, still
       </div>
       {/* Says what just happened, for anyone not watching the burst. */}
       <p className="visually-hidden" role="status">
-        {celebrating ? `${rep.name} met all five minimums. The President’s Club seal is on the cover.` : ''}
+        {celebrating ? `${rep.name} met all six minimums. The President’s Club seal is on the cover.` : ''}
       </p>
       <div className="cover__foot">
         <button type="button" className="cover__open" onClick={onOpen} tabIndex={still ? -1 : 0}>

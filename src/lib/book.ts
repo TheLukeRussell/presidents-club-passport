@@ -1,15 +1,19 @@
-// Page math for the passport book. Page 0 is the front cover, then eight
+// Page math for the passport book. Page 0 is the front cover, then ten
 // inside pages (the inside cover, the data page, a page for each of the four
-// activities, the checklist and the quota seal), then page 9, the back cover.
-// On a phone you see one page at a time. On a wide screen you see spreads:
-// the closed front, pages 1 and 2, 3 and 4, 5 and 6, 7 and 8, then the closed back.
+// activities, the sponsors, the checklist, and a seal page for each year-end
+// result), then page 11, the back cover. On a phone you see one page at a
+// time. On a wide screen you see spreads: the closed front, pages 1 and 2,
+// 3 and 4, 5 and 6, 7 and 8, 9 and 10, then the closed back. The two seals
+// face each other on the last spread.
 
 import type { Activity } from '../config'
 
-export const PAGE_COUNT = 8 // inside pages
+export const PAGE_COUNT = 10 // inside pages, always even so the spreads pair up
 export const DATA_PAGE = 2
-export const CHECKLIST_PAGE = 7
-export const SEAL_PAGE = 8
+export const SPONSORS_PAGE = 7
+export const CHECKLIST_PAGE = 8
+export const QUOTA_PAGE = 9
+export const GROWTH_PAGE = 10
 export const BACK_COVER = PAGE_COUNT + 1
 // How long a page turn takes, matching --dur-turn.
 export const TURN_MS = 640
@@ -17,6 +21,9 @@ export const TURN_MS = 640
 export interface PageInfo {
   page: number
   name: string
+  // A shorter name for the page label under the book, where the full one
+  // would wrap on a phone and grow the bar over the foot of the page.
+  short?: string
   activity?: Activity
 }
 
@@ -27,13 +34,15 @@ export const PAGES: PageInfo[] = [
   { page: 4, name: 'Supplier fairs', activity: 'fair' },
   { page: 5, name: 'Hub training', activity: 'hub' },
   { page: 6, name: 'Club Express', activity: 'club' },
-  { page: 7, name: 'President’s Club checklist' },
-  { page: 8, name: 'Quota seal', activity: 'quota' },
+  { page: 7, name: 'Sponsoring suppliers' },
+  { page: 8, name: 'President’s Club checklist', short: 'Checklist' },
+  { page: 9, name: 'Quota seal', activity: 'quota' },
+  { page: 10, name: 'Growth target seal', activity: 'growth' },
 ]
 
 export const ALL_PAGES = Array.from({ length: BACK_COVER + 1 }, (_, i) => i)
 
-// The page each activity's stamps live on. Quota's gold seal has its own page.
+// The page each activity's stamps live on, or its seal for the two results.
 export function pageForActivity(activity: Activity): number {
   return PAGES.find((p) => p.activity === activity)!.page
 }
@@ -70,7 +79,7 @@ export function pageForView(view: number, spread: boolean): number {
 
 // The pages showing in a view. Spreads are [left, right]. The closed book on
 // a wide screen is [null, 0] at the front (the cover on the right) and
-// [9, null] at the back (the back cover on the left).
+// [11, null] at the back (the back cover on the left).
 export function pagesInView(view: number, spread: boolean): (number | null)[] {
   if (!spread) return [view]
   if (view === 0) return [null, 0]
@@ -82,6 +91,9 @@ export function viewLabel(view: number, spread: boolean): string {
   const pages = pagesInView(view, spread).filter((p): p is number => p !== null)
   if (pages.length === 1 && pages[0] === 0) return 'Cover'
   if (pages.length === 1 && pages[0] === BACK_COVER) return 'Back cover'
-  if (pages.length === 1) return `${PAGES[pages[0] - 1].name}, page ${pages[0]} of ${PAGE_COUNT}`
+  if (pages.length === 1) {
+    const info = PAGES[pages[0] - 1]
+    return `${info.short ?? info.name}, page ${pages[0]} of ${PAGE_COUNT}`
+  }
   return `Pages ${pages[0]} and ${pages[1]} of ${PAGE_COUNT}`
 }

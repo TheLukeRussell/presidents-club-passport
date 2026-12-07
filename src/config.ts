@@ -1,10 +1,18 @@
 // Every rule and knob for the passport lives here, so changing a minimum or
 // the demo date is a one-line edit. The data script imports this file too.
 
-// The five things a rep does to qualify for President's Club. The order here
+// The six things a rep does to qualify for President's Club. The order here
 // is the order they show up everywhere: the pages, the checklist, the board.
-export const ACTIVITIES = ['training', 'fair', 'hub', 'club', 'quota'] as const
+// The last two aren't events: the sales growth quota and the supplier growth
+// target are results that come in once the fiscal year closes.
+export const ACTIVITIES = ['training', 'fair', 'hub', 'club', 'quota', 'growth'] as const
 export type Activity = (typeof ACTIVITIES)[number]
+
+// The two year-end results. Each gets a seal page instead of stamps, and
+// neither is something a rep can schedule.
+export const RESULTS = ['quota', 'growth'] as const
+export type Result = (typeof RESULTS)[number]
+export const isResult = (activity: Activity): activity is Result => activity === 'quota' || activity === 'growth'
 
 // What each one is called on the page.
 export const ACTIVITY_NAMES: Record<Activity, string> = {
@@ -13,6 +21,7 @@ export const ACTIVITY_NAMES: Record<Activity, string> = {
   hub: 'Hub training',
   club: 'Club Express',
   quota: 'Sales growth quota',
+  growth: 'Supplier growth target',
 }
 
 // The minimum for each, straight from the director's brief. Trainings count
@@ -23,11 +32,12 @@ export const MINIMUMS: Record<Activity, number> = {
   hub: 2,
   club: 2,
   quota: 1,
+  growth: 1,
 }
 
-// Stamp slots on each activity's page. Anything past these goes in the
-// page's extras list ("Also attended", or "Also finished" for Hub). Quota has
-// its own seal page instead.
+// Stamp slots on each activity's page. Anything past these is counted under
+// the slots ("Also attended", or "Also finished" for Hub). The two results
+// have seal pages instead.
 export const SLOTS = { training: 4, fair: 2, hub: 2, club: 2 } as const
 export type SlotActivity = keyof typeof SLOTS
 
@@ -38,8 +48,8 @@ export const CLUB_EXPRESS = [
   { title: 'Club Express Spring', date: '2027-06-17' },
 ] as const
 
-// The program runs on the fiscal year, July to June. Quota results are known
-// once the year closes.
+// The program runs on the fiscal year, July to June. Quota and supplier
+// growth-target results are known once the year closes.
 export const PROGRAM_YEAR = 2027
 export const FISCAL_YEAR = 'FY27'
 export const ISSUE_DATE = '2026-07-01'
@@ -50,9 +60,9 @@ export const QUOTA_DATE = EXPIRY_DATE
 // with a supplier fair and an in-person training the same day.
 export const DEMO_TODAY = '2027-06-17'
 
-// The live passport (signed in, reading Supabase) uses the real date in this
-// time zone, where the program is run from. rep_progress in Supabase uses
-// the same zone, so the two agree on what "today" is.
+// The live passport (reading Supabase) uses the real date in this time
+// zone, where the program is run from. Supabase uses the same zone, so the
+// two agree on what "today" is.
 export const PROGRAM_TIME_ZONE = 'America/New_York'
 
 // Teams are business units, each selling its own set of suppliers.
@@ -88,7 +98,9 @@ export const BOARD = { fullUpTo: 25, top: 10, aroundLine: 2, aroundYou: 3, step:
 export const DEMO_REP = 'hannah-kowalski'
 
 // What the demo's Record buttons stamp, all dated DEMO_TODAY. The Hub course
-// is picked per rep (the first one in HUB_COURSES they haven't done).
+// is picked per rep (the first one in HUB_COURSES they haven't done). Quota
+// is the year-end results button: it seals the quota and brings in the rep's
+// supplier growth-target result from src/data/demo-growth-targets.json.
 export const DEMO_EVENTS = {
   training: { event: 'Pioneer solutions workshop', supplier: 'Pioneer', format: 'in person', location: 'Greenville' },
   fair: { event: 'Summer Supplier Fair', supplier: '', format: 'in person', location: 'Greenville' },

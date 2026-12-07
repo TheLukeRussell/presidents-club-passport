@@ -1,10 +1,10 @@
 // An activity page (pages 3 to 6): a slot for each stamp the minimum asks
-// for, filled in date order with whatever the rep did first, and anything
-// past those in an Also attended list. When the demo records one of today's
-// events here, the stamper brings today's stamp down and an endorsement gets
-// written in under the slots.
+// for, filled with whatever the rep did first, and a count of anything past
+// those. Counts only: no event, supplier, date or place. When the demo
+// records one of today's events here, the stamper brings today's stamp down
+// and an endorsement gets written in under the slots.
 
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import { ACTIVITY_NAMES, SLOTS, type SlotActivity } from '../../config'
 import { plural } from '../../lib/format'
 import { countOf, endorsement } from '../../lib/messages'
@@ -13,7 +13,7 @@ import type { Context, Progress, RepStats } from '../../lib/rules'
 import { stampLook } from '../../lib/stamps'
 import { useReducedMotion } from '../../state/useMedia'
 import { Page } from './Page'
-import { ExtraRow, StampSlot } from './StampSlot'
+import { StampSlot } from './StampSlot'
 import './VisaPage.css'
 import './ActivityPage.css'
 
@@ -25,7 +25,7 @@ interface Props {
   ctx: Context
   landing: boolean
   onLanded: () => void
-  onOpen: (stamp: Stamp) => void
+  onOpen: (stamp: Stamp, number: number) => void
   still: boolean
 }
 
@@ -38,16 +38,15 @@ const INK_MS = 900
 // The longest endorsement this page could ever get: a recording that meets
 // the minimum and leaves the rep qualified. Its room is kept on every
 // activity page, so writing the real one in never grows the book.
-function longestEndorsement(activity: SlotActivity, stats: RepStats, ctx: Context): string {
+function longestEndorsement(activity: SlotActivity, stats: RepStats): string {
   const p = stats.progress[activity]
-  const stamp: Stamp = { id: 'reserve', email: '', activity, event: '', supplier: '', date: ctx.today, format: '', location: '' }
   const full: RepStats = {
     ...stats,
     qualified: true,
     activitiesDone: true,
     progress: { ...stats.progress, [activity]: { ...p, counted: p.minimum, met: true, short: 0 } },
   }
-  return endorsement(stamp, full)
+  return endorsement(activity, full)
 }
 
 // One activity's progress without a stamp that hasn't landed yet.
@@ -75,12 +74,12 @@ function Count({ p, stamps, reserve = false }: { p: Progress; stamps: number; re
 
 export function ActivityPage({ page, activity, rep, stats, ctx, landing, onLanded, onOpen, still }: Props) {
   const reduced = useReducedMotion()
-  const [open, setOpen] = useState(false)
   const p = stats.progress[activity]
   const slots = SLOTS[activity]
 
   // Today's stamp, once the demo has recorded one here. Stamps are in date
-  // order and nothing is dated after today, so it's always the last one.
+  // order and nothing is dated after today, so it's always the last one. The
+  // live passport's stamps have no date, so it never has one.
   const last = p.stamps.at(-1)
   const today = last && last.date === ctx.today ? last : null
   // A stamp that hasn't landed yet stays off the paper while it's moving
@@ -88,19 +87,18 @@ export function ActivityPage({ page, activity, rep, stats, ctx, landing, onLande
   // recording. The stamper is the only thing that ever inks it.
   const waiting = landing && still && today !== null
   const stamps = waiting ? p.stamps.slice(0, -1) : p.stamps
-  const extras = stamps.slice(slots)
+  const extras = stamps.length - slots
   // The moment only plays on the real page, never on the hidden sizer copy
   // or a page mid-turn.
   const playing = landing && !still && today !== null
-  // A full page has no slot for today's stamp, so it lands in the list. The
-  // list stays shut and its summary flashes in the stamp's ink instead:
-  // opening it on its own would make the book grow, and recording never
-  // should. The endorsement under it says what landed.
+  // A full page has no slot for today's stamp, so it goes on the count under
+  // the slots, which flashes in the stamp's ink. The endorsement under it
+  // says what landed.
   const inList = playing && p.stamps.length > slots
   // The count, as it was before today's stamp while that one is waiting.
   const shown = waiting ? before(p, today) : p
-  const note = today && !waiting ? endorsement(today, stats) : null
-  const ink = today ? stampLook(activity, today.supplier, rep.email, today.id).ink : 1
+  const note = today && !waiting ? endorsement(activity, stats) : null
+  const ink = today ? stampLook(activity, rep.email, today.id).ink : 1
 
   // Let the moment run, then tell the app the stamp has landed so it won't
   // replay. Under reduced motion there's nothing to wait for.
@@ -144,40 +142,34 @@ export function ActivityPage({ page, activity, rep, stats, ctx, landing, onLande
           const stamp = stamps[i] ?? null
           return (
             <li key={stamp?.id ?? `empty-${i}`}>
-              <StampSlot stamp={stamp} repEmail={rep.email} landing={playing && stamp === today} onOpen={onOpen} focusable={!still} />
+              <StampSlot
+                stamp={stamp}
+                number={i + 1}
+                repEmail={rep.email}
+                landing={playing && stamp === today}
+                onOpen={onOpen}
+                focusable={!still}
+              />
             </li>
           )
         })}
       </ul>
 
-      {extras.length > 0 && (
-        <details className="activity__more" open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
-          <summary className={`activity__summary${inList ? ` is-new activity__summary--ink-${ink}` : ''}`} tabIndex={still ? -1 : undefined}>
-            {more} <span className="activity__more-count">{extras.length}</span>
-          </summary>
-          <ul className="activity__extras">
-            {extras.map((stamp) => (
-              <li key={stamp.id}>
-                <ExtraRow stamp={stamp} repEmail={rep.email} isNew={inList && stamp === today} onOpen={onOpen} focusable={!still} />
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
-      {/* Room for the list's summary until the list starts, so the stamp
-          that starts it never grows the book. Every page keeps it, not just
-          a full one, or filling the last slot would grow it instead. */}
-      {extras.length === 0 && (
-        <p className="activity__summary activity__summary--reserve" aria-hidden="true">
-          {more} <span className="activity__more-count">1</span>
-        </p>
-      )}
+      {/* Anything past the slots is a count, not a list: the passport
+          doesn't keep events. Its room is kept on every page, so the stamp
+          that starts the count never grows the book. */}
+      <p
+        className={`activity__summary${extras > 0 ? '' : ' activity__summary--reserve'}${inList ? ` is-new activity__summary--ink-${ink}` : ''}`}
+        aria-hidden={extras > 0 ? undefined : true}
+      >
+        {more} <span className="activity__more-count">{Math.max(extras, 1)}</span>
+      </p>
 
       {/* The endorsement, in today's stamp's ink, over the room kept for the
           longest one this page could get. */}
       <div className="activity__endorse">
         <p className="visa__reserve" aria-hidden="true">
-          {longestEndorsement(activity, stats, ctx)}
+          {longestEndorsement(activity, stats)}
         </p>
         {note && (
           <p className={`visa__endorse visa__endorse--ink-${ink}${playing ? ' is-writing' : ''}`} role="status">

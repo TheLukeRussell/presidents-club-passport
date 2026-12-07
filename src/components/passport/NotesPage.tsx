@@ -1,16 +1,16 @@
-// The inside cover: the five President’s Club minimums, how stamps count
+// The inside cover: the six President’s Club minimums, how stamps count
 // toward them, and a key to what's on the pages. It's laminated like the data
 // page, so the first spread catches the light on both sides.
 
-import { ACTIVITIES, ACTIVITY_NAMES, CLUB_EXPRESS, MINIMUMS, PROGRAM_YEAR, QUOTA_DATE, type Activity } from '../../config'
-import { longDate } from '../../lib/format'
+import { ACTIVITIES, ACTIVITY_NAMES, CLUB_EXPRESS, MINIMUMS, PROGRAM_YEAR, type Activity } from '../../config'
+import { resultsDay } from '../../lib/messages'
 import { GoldSeal } from './GoldSeal'
 import { Laminate } from './Laminate'
 import { Page } from './Page'
 import './NotesPage.css'
 
-// "June 30", when quota results come in.
-const QUOTA_DAY = longDate(QUOTA_DATE).replace(/, \d{4}$/, '').replace(' ', '\u00a0')
+// "June 30", when the year-end results come in.
+const RESULTS_DAY = resultsDay().replace(' ', '\u00a0')
 
 // What each minimum asks for, in a word or two, straight from config.
 function minimum(activity: Activity): string {
@@ -24,6 +24,8 @@ function minimum(activity: Activity): string {
       return n === CLUB_EXPRESS.length ? 'Both events' : `${n} events`
     case 'quota':
       return 'Hit it'
+    case 'growth':
+      return 'Meet it'
     default:
       return String(n)
   }
@@ -35,7 +37,7 @@ export function NotesPage() {
       <Laminate>
         <h2 className="notes__title">How your passport works</h2>
         <p className="notes__lead">
-          Meet all five minimums to qualify for President’s Club {PROGRAM_YEAR}.
+          Meet all six minimums to qualify for President’s Club {PROGRAM_YEAR} and earn the seal on your cover.
         </p>
         <dl className="notes__minimums">
           {ACTIVITIES.map((activity) => (
@@ -47,9 +49,8 @@ export function NotesPage() {
         </dl>
         <ul className="notes__rules">
           <li>Every supplier training earns a stamp. Only in-person ones count toward the {MINIMUMS.training}.</li>
-          <li>Extras go in a list under the stamps.</li>
-          <li>Quota is the gold seal. Results land {QUOTA_DAY}.</li>
-          <li>All five earns the seal on your cover.</li>
+          <li>Extras are counted under the stamps.</li>
+          <li>Quota and the supplier growth target each get a gold seal. Results land {RESULTS_DAY}.</li>
         </ul>
 
         {/* The swatches are pictures, so they're hidden from screen readers
@@ -78,7 +79,7 @@ export function NotesPage() {
                 <GoldSeal size="small" />
               </span>
               <span>
-                <span className="visually-hidden">Gold seal: </span>Quota hit
+                <span className="visually-hidden">Gold seal: </span>Year-end result met
               </span>
             </li>
           </ul>

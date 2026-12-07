@@ -1,0 +1,75 @@
+/* Page 7, the sponsoring suppliers. Printed on the same security paper as
+   the activity pages (VisaPage.css): the heading, a line under it, then a
+   block per tier. Platinum tiles are the biggest, two to a row; Gold and
+   Silver go three to a row. A tile is solid white over the print, so a
+   logo always sits on a clean ground. */
+
+.sponsors__lead { color: var(--color-ink-2); }
+
+.sponsors__tier { display: grid; gap: var(--space-2xs); }
+.sponsors__tier-name {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  font-size: var(--text-sm);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-ink-2);
+}
+/* A short rule after the tier's name, in its metal. */
+.sponsors__tier-name::after {
+  content: "";
+  flex: 1;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--tier-metal);
+}
+.sponsors__tier--platinum { --tier-metal: #A7ADB6; --tile-height: 72px; --tile-columns: 2; }
+.sponsors__tier--gold { --tier-metal: var(--color-foil); --tile-height: 56px; --tile-columns: 3; }
+.sponsors__tier--silver { --tier-metal: var(--ss-cloud); --tile-height: 48px; --tile-columns: 3; }
+
+.sponsors__grid {
+  display: grid;
+  grid-template-columns: repeat(var(--tile-columns), minmax(0, 1fr));
+  gap: var(--space-xs);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sponsors__tile {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: var(--tile-height);
+  padding: var(--space-2xs) var(--space-xs);
+  border: 1px solid var(--color-rule);
+  border-top: 3px solid var(--tier-metal);
+  border-radius: var(--radius-card);
+  background: var(--ss-paper);
+  text-align: center;
+}
+.sponsors__name {
+  font-family: var(--font-display);
+  font-weight: var(--display-weight);
+  font-size: var(--text-md);
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+}
+.sponsors__tier--platinum .sponsors__name { font-size: var(--text-lg); }
+.sponsors__logo { display: block; max-width: 100%; max-height: calc(var(--tile-height) - 2 * var(--space-2xs)); object-fit: contain; }
+
+.sponsors__none { color: var(--color-muted); }
+
+/* The narrowest phones: Gold and Silver two to a row, so a name never
+   squeezes past reading. */
+@container page (max-width: 300px) {
+  .sponsors__tier--gold, .sponsors__tier--silver { --tile-columns: 2; }
+}
+
+/* High contrast: tiles keep an edge, and the metal rules show as lines. */
+@media (forced-colors: active) {
+  .sponsors__tile { border-color: CanvasText; }
+  .sponsors__tier-name::after { background: CanvasText; }
+}

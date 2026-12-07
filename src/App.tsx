@@ -1,11 +1,10 @@
 // The app shell: top bar, the demo panel, and the two screens. Routes are
 // #/passport/<rep-id> and #/standings, with filters in the query string.
-// The live passport has no demo panel, and no standings yet: a signed-in rep
-// can only read their own stamps, so there's no board to rank them on.
+// The live passport has no demo panel. It's public, so it has both screens
+// for everyone: any rep's passport, and the board with its team filter.
 
 import { useEffect, useRef, useState } from 'react'
 import { Navigate, Route, Routes, useLocation } from 'react-router'
-import { useAnalyticsIdentity } from './analytics/useAnalyticsIdentity'
 import { ConsentBanner } from './components/shell/ConsentBanner'
 import { DemoPanel } from './components/shell/DemoPanel'
 import { LoadState } from './components/shell/LoadState'
@@ -23,8 +22,7 @@ const SCREEN = /^\/(passport\/[^/]+|standings)$/
 
 // The tab title says which screen you're on, so a screen reader (and a tab
 // strip full of them) can tell them apart.
-function titleFor(pathname: string, model: Model | null, signedOut: boolean): string {
-  if (signedOut) return `Sign in · ${PRODUCT}`
+function titleFor(pathname: string, model: Model | null): string {
   if (pathname === '/standings') return `Standings · ${PRODUCT}`
   const repId = /^\/passport\/([^/]+)$/.exec(pathname)?.[1]
   if (!repId) return `President’s Club Passport ${PROGRAM_YEAR}`
@@ -33,32 +31,15 @@ function titleFor(pathname: string, model: Model | null, signedOut: boolean): st
   return rep ? `${rep.name}’s passport · ${PRODUCT}` : `No passport found · ${PRODUCT}`
 }
 
-// Standings in the live passport, for now. The demo still has them, on the
-// sample data, at the same address with ?demo.
-function StandingsLater() {
-  return (
-    <div className="container">
-      <section className="state" aria-labelledby="state-title">
-        <h1 id="state-title" className="state__title">
-          Standings aren’t here yet
-        </h1>
-        <p className="state__text">
-          For now the passport shows only your own stamps. You can see how the standings will work in the demo, which runs on made-up sample data.
-        </p>
-        <a className="btn btn--quiet" href={`${import.meta.env.BASE_URL}?demo#/standings`}>
-          Open the demo’s standings
-        </a>
-      </section>
-    </div>
-  )
-}
-
 export function App() {
   const app = useApp()
   const [demoOpen, setDemoOpen] = useState(false)
-  const home = app.ready ? `/passport/${app.ready.viewAs.id}` : '/passport'
+  // The demo opens as whoever you're viewing as. The live passport opens on
+  // the last passport opened here, or on the board, where a rep finds their
+  // name, before that.
+  const viewAs = app.ready?.viewAs
+  const home = viewAs ? `/passport/${viewAs.id}` : app.ready ? '/standings' : '/passport'
   const { pathname } = useLocation()
-  useAnalyticsIdentity()
 
   // A new screen starts at the top. Opening a passport from far down the
   // board used to leave the page scrolled, with the top bar out of view.
@@ -74,10 +55,9 @@ export function App() {
   }, [pathname])
 
   const model = app.ready?.model ?? null
-  const signedOut = app.status === 'signed-out'
   useEffect(() => {
-    document.title = titleFor(pathname, model, signedOut)
-  }, [pathname, model, signedOut])
+    document.title = titleFor(pathname, model)
+  }, [pathname, model])
 
   // A new screen also moves focus to the top of it, the way a page load
   // would, so the next Tab starts there and a screen reader hears the
@@ -93,18 +73,6 @@ export function App() {
     if (active && active !== document.body && active.matches('select, input, textarea')) return
     document.getElementById('main')?.focus({ preventScroll: true })
   }, [pathname])
-
-  // Signing in swaps the sign-in screen for the passport without a route
-  // change, so focus would be left on nothing. Put it at the top of the
-  // passport, the way a new screen does.
-  const fromSignIn = useRef(false)
-  useEffect(() => {
-    if (app.status === 'signed-out') fromSignIn.current = true
-    else if (app.status === 'ready' && fromSignIn.current) {
-      fromSignIn.current = false
-      document.getElementById('main')?.focus({ preventScroll: true })
-    }
-  }, [app.status])
 
   return (
     <div className="app">
@@ -125,10 +93,7 @@ export function App() {
       <main id="main" className="main" tabIndex={-1}>
         <Routes>
           <Route path="/passport/:repId" element={app.ready ? <PassportScreen /> : <LoadState screen="passport" />} />
-          <Route
-            path="/standings"
-            element={app.live && app.ready ? <StandingsLater /> : app.ready ? <StandingsScreen /> : <LoadState screen="standings" />}
-          />
+          <Route path="/standings" element={app.ready ? <StandingsScreen /> : <LoadState screen="standings" />} />
           <Route path="*" element={app.ready ? <Navigate to={home} replace /> : <LoadState screen="passport" />} />
         </Routes>
       </main>

@@ -1,14 +1,16 @@
-// Page 8: the quota seal, like the foot of a certificate. Before results
-// land it's a blind ring and a line saying when. Once quota is hit it's the
-// big gold seal, who it was awarded to and when, and an endorsement. When
-// the demo records quota, a brass seal press comes down and the seal is there
-// as it lifts.
+// Pages 9 and 10: the year-end seals, quota and supplier growth target,
+// facing each other like the foot of a certificate. Before results land each
+// is a blind ring and a line saying when. Once it's met it's the big gold
+// seal, who it was awarded to, and an endorsement. When the demo records
+// year-end results, a brass seal press comes down and the seal is there as
+// it lifts.
 
 import { useEffect, useRef } from 'react'
-import { longDate } from '../../lib/format'
-import { endorsement, quotaWhen } from '../../lib/messages'
-import type { Rep, Stamp } from '../../lib/model'
-import type { Context, RepStats } from '../../lib/rules'
+import type { Result } from '../../config'
+import { GROWTH_PAGE, QUOTA_PAGE } from '../../lib/book'
+import { endorsement, resultsDay } from '../../lib/messages'
+import type { Rep } from '../../lib/model'
+import type { RepStats } from '../../lib/rules'
 import { useReducedMotion } from '../../state/useMedia'
 import { GoldSeal } from './GoldSeal'
 import { Page } from './Page'
@@ -16,9 +18,9 @@ import './VisaPage.css'
 import './SealPage.css'
 
 interface Props {
+  result: Result
   rep: Rep
   stats: RepStats
-  ctx: Context
   landing: boolean
   onLanded: () => void
   still: boolean
@@ -34,23 +36,41 @@ const PRESS_ROOM = 120
 // A little air between the endorsement and the sticky page bar.
 const BAR_GAP = 8
 
-export function SealPage({ rep, stats, ctx, landing, onLanded, still }: Props) {
+// What each page says.
+const WORDS: Record<Result, { title: string; label: string; due: string; missed: string; seal: string }> = {
+  quota: {
+    title: 'Sales growth quota',
+    label: 'Quota seal',
+    due: 'Quota results land',
+    missed: 'The year closed before quota was hit.',
+    seal: 'quota achieved',
+  },
+  growth: {
+    title: 'Supplier growth target',
+    label: 'Growth target seal',
+    due: 'Supplier growth results land',
+    missed: 'The supplier growth target wasn’t met this year.',
+    seal: 'supplier growth target met',
+  },
+}
+
+export function SealPage({ result, rep, stats, landing, onLanded, still }: Props) {
   const reduced = useReducedMotion()
   const spot = useRef<HTMLDivElement>(null)
-  const quota = stats.progress.quota
-  const seal: Stamp | undefined = quota.stamps[0]
+  const words = WORDS[result]
+  const p = stats.progress[result]
   // A seal that hasn't been pressed yet stays off the paper while it's
   // moving (and off the hidden sizer copy). The press is the only thing that
   // ever puts it there.
-  const waiting = landing && still && Boolean(seal)
-  const sealed = Boolean(seal) && !waiting
+  const waiting = landing && still && p.met
+  const sealed = p.met && !waiting
   // The moment only plays on the real page, never on the sizer or mid-turn.
-  const playing = landing && !still && Boolean(seal)
+  const playing = landing && !still && p.met
 
   // The endorsement, and the longest one it could be, which keeps its room
   // whether it's written yet or not, so sealing never grows the book.
-  const note = seal && sealed ? endorsement(seal, stats) : null
-  const longest = endorsement(seal ?? { id: 'quota', email: rep.email, activity: 'quota', event: '', supplier: '', date: ctx.today, format: '', location: '' }, { ...stats, qualified: true })
+  const note = sealed ? endorsement(result, stats) : null
+  const longest = endorsement(result, { ...stats, qualified: true, progress: { ...stats.progress, [result]: { ...p, met: true } } })
 
   // Let the moment run, then tell the app the seal is in so it won't replay.
   // Under reduced motion there's nothing to wait for.
@@ -89,16 +109,22 @@ export function SealPage({ rep, stats, ctx, landing, onLanded, still }: Props) {
     else el.scrollIntoView({ block: 'center' })
   }, [playing])
 
-  // "June 30" stays on one line.
-  const before = quota.reachable ? `${quotaWhen().replace(/ (\d+)$/, '\u00a0$1')}. Your seal goes here.` : 'The year closed before quota was hit.'
+  // "June 30" stays on one line. A growth target that came in not met is
+  // final, even before the year closes.
+  const before = p.reachable ? `${words.due} ${resultsDay().replace(' ', '\u00a0')}. Your seal goes here.` : words.missed
 
   return (
-    <Page kind="visa" label="Quota seal" folio={8} className={`seal-page${sealed ? ' is-sealed' : ''}${playing ? ' is-pressing' : ''}`}>
-      <h2 className="seal-page__title">Sales growth quota</h2>
+    <Page
+      kind="visa"
+      label={words.label}
+      folio={result === 'quota' ? QUOTA_PAGE : GROWTH_PAGE}
+      className={`seal-page${sealed ? ' is-sealed' : ''}${playing ? ' is-pressing' : ''}`}
+    >
+      <h2 className="seal-page__title">{words.title}</h2>
 
       <div className="seal-page__spot" ref={spot}>
-        {(!sealed || playing) && <GoldSeal size="large" blind className="seal-page__blind" />}
-        {sealed && <GoldSeal size="large" label={`Gold seal, ${rep.name}’s quota achieved`} className="seal-page__seal" />}
+        {(!sealed || playing) && <GoldSeal size="large" kind={result} blind className="seal-page__blind" />}
+        {sealed && <GoldSeal size="large" kind={result} label={`Gold seal, ${rep.name}’s ${words.seal}`} className="seal-page__seal" />}
         {playing && <SealPress />}
       </div>
 
@@ -111,7 +137,6 @@ export function SealPage({ rep, stats, ctx, landing, onLanded, still }: Props) {
         <div className="seal-page__after" aria-hidden={sealed ? undefined : true}>
           <p className="seal-page__awarded">Awarded to</p>
           <p className="seal-page__name">{rep.name}</p>
-          <p className="seal-page__date">{longDate(seal?.date ?? ctx.today)}</p>
         </div>
       </div>
 

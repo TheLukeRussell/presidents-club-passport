@@ -2,7 +2,6 @@
 // and the formatters.
 
 import { describe, expect, it } from 'vitest'
-import { SUPPLIERS } from '../config'
 import { firstName, givenNames, initials, longDate, ordinal, plural, shortDate, stampDate, surname } from './format'
 import { buildModel, findRep, repIdFromEmail, stampFrom, stampsOf, withStamps } from './model'
 import { hashString, seededRandom, shuffled, unitFor } from './random'
@@ -105,32 +104,28 @@ describe('model', () => {
 })
 
 describe('stampLook', () => {
-  it('gives every listed supplier its own shape and ink pair', () => {
-    const pairs = SUPPLIERS.map((s) => {
-      const look = stampLook('training', s, 'a@example.com', 't1')
-      return `${look.shape}/${look.ink}`
-    })
-    expect(new Set(pairs).size).toBe(SUPPLIERS.length)
+  // Nothing about a stamp's look comes from its supplier or event: the
+  // passport only shows counts. Trainings vary from stamp to stamp instead.
+  it('varies trainings from stamp to stamp, across the shapes and inks', () => {
+    const looks = Array.from({ length: 40 }, (_, i) => stampLook('training', 'a@example.com', `training-${i}`))
+    expect(new Set(looks.map((l) => l.shape)).size).toBe(STAMP_SHAPES.length)
+    expect(new Set(looks.map((l) => l.ink)).size).toBe(3)
+    for (const look of looks) expect(STAMP_SHAPES).toContain(look.shape)
   })
-  it('gives fairs, Hub courses and Club Express one look each, whatever the supplier', () => {
-    expect(stampLook('fair', '', 'a@example.com', 'f1')).toMatchObject({ shape: 'banner', ink: 2 })
-    expect(stampLook('hub', 'Zebra', 'a@example.com', 'h1')).toMatchObject({ shape: 'shield', ink: 1 })
-    expect(stampLook('hub', 'Cisco', 'a@example.com', 'h2')).toMatchObject({ shape: 'shield', ink: 1 })
-    expect(stampLook('club', '', 'a@example.com', 'c1')).toMatchObject({ shape: 'diamond', ink: 3 })
+  it('gives fairs, Hub courses and Club Express one look each', () => {
+    expect(stampLook('fair', 'a@example.com', 'f1')).toMatchObject({ shape: 'banner', ink: 2 })
+    expect(stampLook('hub', 'a@example.com', 'h1')).toMatchObject({ shape: 'shield', ink: 1 })
+    expect(stampLook('hub', 'b@example.com', 'h2')).toMatchObject({ shape: 'shield', ink: 1 })
+    expect(stampLook('club', 'a@example.com', 'c1')).toMatchObject({ shape: 'diamond', ink: 3 })
   })
-  it('keeps the same tilt for the same rep and stamp', () => {
-    expect(stampLook('training', 'Zebra', 'a@example.com', 't1').rotate).toBe(stampLook('training', 'Zebra', 'a@example.com', 't1').rotate)
+  it('keeps the same look and tilt for the same rep and stamp', () => {
+    expect(stampLook('training', 'a@example.com', 't1')).toEqual(stampLook('training', 'a@example.com', 't1'))
   })
   it('tilts a little, never a lot', () => {
     for (let i = 0; i < 50; i++) {
-      const { rotate } = stampLook('training', 'Brady', `r${i}@example.com`, `t${i}`)
+      const { rotate } = stampLook('training', `r${i}@example.com`, `t${i}`)
       expect(Math.abs(rotate)).toBeLessThanOrEqual(9)
     }
-  })
-  it('handles a supplier that is not on the list', () => {
-    const look = stampLook('training', 'Somebody New', 'a@example.com', 't1')
-    expect(STAMP_SHAPES).toContain(look.shape)
-    expect(look).toEqual(stampLook('training', 'Somebody New', 'a@example.com', 't1'))
   })
 })
 

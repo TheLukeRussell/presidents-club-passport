@@ -1,7 +1,7 @@
-/* The visa-style pages (3 to 8): faintly printed paper, an uppercase
+/* The visa-style pages (3 to 10): faintly printed paper, an uppercase
    heading, a two-column grid of stamp slots, the thump when a stamp lands
    and the endorsement written in after it. The activity pages, the
-   checklist and the seal page all use these. */
+   sponsors, the checklist and the seal pages all use these. */
 
 /* The security print. Real visa pages are matte paper printed flat with
    fine guilloche lines and a rosette in pale ink. It never shines and never
@@ -34,7 +34,7 @@
 @media (max-width: 40rem) { .visa__grid { gap: var(--space-xs); } }
 
 /* On the narrowest phones two columns would shrink the stamps until their
-   dates drop under 16px, so the slots stack instead. */
+   words drop under 16px, so the slots stack instead. */
 @container page (max-width: 300px) {
   .visa__grid { grid-template-columns: minmax(0, 1fr); }
 }

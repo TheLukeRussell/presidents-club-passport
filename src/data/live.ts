@@ -1,48 +1,32 @@
-// The live passport's side of Supabase: signing in with an email link or
-// code, and reading the signed-in rep's own row and stamps. Row-level
-// security in the database makes sure that's all it can read. Nothing here
-// writes to the database.
+// The live passport's side of Supabase: one read of public.passport_counts,
+// the view that gives every rep's name, team and how many of each stamp they
+// have, plus their supplier growth-target result. It's public: nobody signs
+// in, and the view has no emails, events, suppliers, dates or places, so
+// there's nothing more to show. Nothing here writes to the database.
 //
-// What it reads is turned into the same PassportData the demo's JSON file
-// gives, so everything downstream (the rules, the book, the pages) works
-// the same either way.
+// The counts are turned into the same PassportData the demo's JSON file
+// gives, with one stand-in stamp per count, so everything downstream (the
+// rules, the book, the board) works the same either way. A stand-in has no
+// event, supplier, date or place, and the passport never shows those.
 
-import type { AuthChangeEvent, Session, SupabaseClient } from '@supabase/supabase-js'
+import type { SupabaseClient } from '@supabase/supabase-js'
+import { CLUB_EXPRESS, type Activity } from '../config'
 import { runtime } from '../runtime'
-import { stampFrom } from '../lib/model'
-import { activityOf, isActivityType } from './activity-types'
 import { DataError } from './source'
-import type { PassportData, StampRow } from './types'
+import type { GrowthRow, PassportData, RepRow, StampRow, TrainingFormat } from './types'
 
 let client: Promise<SupabaseClient> | null = null
 
-// Where supabase-js keeps the session in this browser. Named here, rather
-// than left to its default, so the sign-in code can tell whether someone was
-// already signed in before an email link was opened.
-export const STORAGE_KEY = 'pcp-supabase-auth'
-
-// The user id of the session already stored in this browser, if any. Read
-// before Supabase starts up and swaps a ?code= for a new session.
-export function storedUserId(): string | null {
-  try {
-    const value = JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? 'null') as { user?: { id?: unknown } } | null
-    return typeof value?.user?.id === 'string' ? value.user.id : null
-  } catch {
-    return null
-  }
-}
-
 // One client for the whole app, made on first use. The library is fetched
-// then too, so the demo never downloads it. PKCE puts the sign-in code in
-// the query string (?code=...), before the #, so it never collides with the
-// router, which owns everything after the #.
+// then too, so the demo never downloads it. There's no sign-in, so it keeps
+// no session and never looks at the address bar.
 export function supabase(): Promise<SupabaseClient> {
   const settings = runtime.supabase
   if (!settings) return Promise.reject(new Error('Supabase isn’t set up in config.js'))
   client ??= import('@supabase/supabase-js')
     .then(({ createClient }) =>
       createClient(settings.url, settings.anonKey, {
-        auth: { flowType: 'pkce', detectSessionInUrl: true, persistSession: true, autoRefreshToken: true, storageKey: STORAGE_KEY },
+        auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
       }),
     )
     .catch((error: unknown) => {
@@ -54,114 +38,92 @@ export function supabase(): Promise<SupabaseClient> {
   return client
 }
 
-// Where the email link brings you back: this site's own address, with no #
-// route, so Supabase can add ?code= cleanly. The same URL has to be on
-// Supabase's Redirect URLs list (README).
-export const returnUrl = () => `${window.location.origin}${import.meta.env.BASE_URL}`
-
-// The sign-in code is single-use and has done its job once the session
-// exists, so take it out of the address bar (and out of anything that reads
-// the URL later, like analytics). The # route is kept.
-export function forgetSignInCode() {
-  const url = new URL(window.location.href)
-  if (!url.searchParams.has('code')) return
-  url.searchParams.delete('code')
-  window.history.replaceState(window.history.state, '', url)
+// One row of public.passport_counts.
+export interface CountsRow {
+  slug: string
+  name: string
+  team: string | null
+  in_person_training: number
+  virtual_training: number
+  supplier_fair: number
+  hub_training: number
+  club_express: number
+  quota: number
+  growth_target_met: boolean | null
 }
 
-export async function currentSession(): Promise<Session | null> {
-  const { data, error } = await (await supabase()).auth.getSession()
-  if (error) throw error
-  return data.session
+const COLUMNS = 'slug, name, team, in_person_training, virtual_training, supplier_fair, hub_training, club_express, quota, growth_target_met'
+
+// A count from the view, or 0 for anything that isn't a whole number.
+const count = (value: unknown) => (typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : 0)
+
+// n stand-in stamps for one kind. Their event names only keep them apart
+// (lib/model.ts makes each stamp's id from it) and put them in order; the
+// passport never prints them. "001", so the tenth sorts after the ninth.
+function standIns(rep: string, n: number, activity: Activity, name: string, format: TrainingFormat | ''): StampRow[] {
+  return Array.from({ length: n }, (_, i) => ({
+    rep_email: rep,
+    activity,
+    event: `${name} ${String(i + 1).padStart(3, '0')}`,
+    supplier: '',
+    date: '',
+    format,
+    location: '',
+  }))
 }
 
-export function onAuthChange(listener: (event: AuthChangeEvent, session: Session | null) => void): () => void {
-  let stopped = false
-  let stop = () => {
-    stopped = true
+// Club Express is two set events and the rule is both, so the rules match
+// each stamp to one of them. The view only has a count, and Supabase never
+// takes a stamp dated after today, so a count of one is the event that's
+// already been: the first in the calendar. Anything past the two (an extra
+// session, say) stays unmatched and doesn't count, as in the demo.
+function clubStandIns(rep: string, n: number): StampRow[] {
+  return Array.from({ length: n }, (_, i) => ({
+    rep_email: rep,
+    activity: 'club' as const,
+    event: CLUB_EXPRESS[i]?.title ?? `Club Express extra ${String(i + 1).padStart(3, '0')}`,
+    supplier: '',
+    date: '',
+    format: 'in person' as const,
+    location: '',
+  }))
+}
+
+// Turns the view's rows into PassportData. The rep's slug stands in for the
+// email that ties a rep to their stamps: the live passport never sees emails.
+export function countsToData(rows: CountsRow[]): PassportData {
+  const reps: RepRow[] = []
+  const stamps: StampRow[] = []
+  const growth: GrowthRow[] = []
+  const seen = new Set<string>()
+  for (const row of rows) {
+    const key = typeof row.slug === 'string' ? row.slug.trim() : ''
+    const name = typeof row.name === 'string' ? row.name.trim() : ''
+    if (!key || !name || seen.has(key)) continue
+    seen.add(key)
+    reps.push({ rep_email: key, rep_name: name, team: typeof row.team === 'string' ? row.team : '', start_date: '' })
+    stamps.push(
+      ...standIns(key, count(row.in_person_training), 'training', 'In-person training', 'in person'),
+      ...standIns(key, count(row.virtual_training), 'training', 'Virtual training', 'virtual'),
+      ...standIns(key, count(row.supplier_fair), 'fair', 'Supplier fair', 'in person'),
+      ...standIns(key, count(row.hub_training), 'hub', 'Hub course', ''),
+      ...clubStandIns(key, count(row.club_express)),
+      ...standIns(key, Math.min(count(row.quota), 1), 'quota', 'Sales growth quota', ''),
+    )
+    if (typeof row.growth_target_met === 'boolean') growth.push({ rep_email: key, met: row.growth_target_met })
   }
-  supabase()
-    .then((db) => {
-      if (stopped) return
-      const { data } = db.auth.onAuthStateChange(listener)
-      stop = () => data.subscription.unsubscribe()
-    })
-    .catch(() => {
-      // The library didn't load; AuthProvider shows that and offers a retry.
-    })
-  return () => stop()
+  return { reps, stamps, growth }
 }
 
-// Sends the email with the link and a 6-digit code (the code shows if the
-// email template includes it, see README). It never makes an account: the
-// attendance importer makes one for each rep on the roster, and public
-// sign-ups stay off, so nobody can register a rep's address first.
-export async function sendSignInEmail(email: string): Promise<void> {
-  const { error } = await (await supabase()).auth.signInWithOtp({ email, options: { emailRedirectTo: returnUrl(), shouldCreateUser: false } })
-  if (error) throw error
-}
-
-export async function verifySignInCode(email: string, token: string): Promise<void> {
-  const { error } = await (await supabase()).auth.verifyOtp({ email, token, type: 'email' })
-  if (error) throw error
-}
-
-// Signs out of this browser. 'local' removes the session here before it
-// asks the server to revoke it, so a dropped connection can't leave someone
-// signed in on a shared computer after they pressed Sign out.
-export async function signOut(): Promise<void> {
-  const { error } = await (await supabase()).auth.signOut({ scope: 'local' })
-  if (error) throw error
-}
-
-// What a stamp row looks like coming back, with its activity joined on.
-interface StampFromDb {
-  earned_at: string
-  activity: { type: string; title: string; supplier: string | null; location: string | null } | null
-}
-
-// The signed-in rep's passport, or null when they're signed in but not on
-// the roster (no rep row they can see). Row-level security limits both
-// queries to their own rows; nothing here filters by user.
-export async function loadLiveData(signal?: AbortSignal): Promise<PassportData | null> {
+// Everyone's passport, from the public counts view. Row-level security lets
+// anyone read it; it has nothing private in it.
+export async function loadLiveData(signal?: AbortSignal): Promise<PassportData> {
   const db = await supabase()
-  const rep = await db.from('reps').select('email, name, team').abortSignal(signal ?? new AbortController().signal).maybeSingle()
-  if (rep.error) throw new DataError(`Supabase wouldn’t return your rep row: ${rep.error.message}`)
-  if (!rep.data) return null
-  const stamps = await db
-    .from('stamps')
-    .select('earned_at, activity:activities (type, title, supplier, location)')
-    .order('earned_at')
+  const result = await db
+    .from('passport_counts')
+    .select(COLUMNS)
+    .order('name')
     .abortSignal(signal ?? new AbortController().signal)
-  if (stamps.error) throw new DataError(`Supabase wouldn’t return your stamps: ${stamps.error.message}`)
-
-  // The passport tells stamps apart by activity, day and title. A training
-  // imported once with no format (so virtual) and again as in person is two
-  // rows here but one stamp there, so keep the in-person one.
-  const byStamp = new Map<string, StampRow>()
-  // The same id the passport gives a stamp (lib/model.ts), so the two agree.
-  const stampKey = (row: StampRow) => stampFrom(row).id
-  const rows: StampRow[] = []
-  for (const s of (stamps.data ?? []) as unknown as StampFromDb[]) {
-    if (!s.activity || !isActivityType(s.activity.type)) continue
-    const { activity, format } = activityOf(s.activity.type)
-    const row: StampRow = {
-      rep_email: rep.data.email,
-      activity,
-      event: s.activity.title,
-      supplier: s.activity.supplier ?? '',
-      date: s.earned_at,
-      format,
-      location: s.activity.location ?? '',
-    }
-    const twin = byStamp.get(stampKey(row))
-    if (twin && twin.format === 'in person') continue
-    if (twin) rows.splice(rows.indexOf(twin), 1)
-    byStamp.set(stampKey(row), row)
-    rows.push(row)
-  }
-  return {
-    reps: [{ rep_email: rep.data.email, rep_name: rep.data.name, team: rep.data.team ?? '', start_date: '' }],
-    stamps: rows,
-  }
+  if (result.error) throw new DataError(`Supabase wouldn’t return the passport counts: ${result.error.message}`)
+  return countsToData((result.data ?? []) as unknown as CountsRow[])
 }

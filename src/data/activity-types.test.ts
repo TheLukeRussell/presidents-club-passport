@@ -39,9 +39,9 @@ describe('activity types', () => {
     }
   })
 
-  it('covers every app activity', () => {
+  it('covers every app activity but the growth target, which is a result, not a stamp', () => {
     const covered = new Set(ACTIVITY_TYPES.map((t) => activityOf(t).activity))
-    expect([...covered].sort()).toEqual([...ACTIVITIES].sort())
+    expect([...covered].sort()).toEqual(ACTIVITIES.filter((a) => a !== 'growth').sort())
   })
 
   it('knows its own names', () => {

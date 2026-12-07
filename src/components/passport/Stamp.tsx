@@ -1,9 +1,10 @@
-// One stamp: a shape in its ink, tilted a little, with a few words inside.
-// Trainings carry the supplier and date, fairs the fair and its city, Hub
-// courses the supplier and HUB, Club Express its season. Text only, no
-// logos. Drawn as SVG so the shape, the text and the tilt all scale together.
+// One stamp: a shape in its ink, tilted a little, with a few words inside:
+// what kind of stamp it is and the program year. No supplier, event, date or
+// place: the passport only counts what a rep has done. Text only, no logos.
+// Drawn as SVG so the shape, the text and the tilt all scale together.
 
 import { useEffect, useLayoutEffect, useRef, type CSSProperties } from 'react'
+import { FISCAL_YEAR } from '../../config'
 import type { Stamp as StampData } from '../../lib/model'
 import { stampLook, type StampShape } from '../../lib/stamps'
 import './Stamp.css'
@@ -21,7 +22,6 @@ const H = 110
 const STAMPER_ROOM = 110
 // A little air between the endorsement and the sticky page bar.
 const BAR_GAP = 8
-const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC']
 
 // The widest the name lines and the line under the rule can run inside each
 // shape, in SVG units. The lower line sits where round, angled and pointed
@@ -53,26 +53,6 @@ function fitLines(name: string, room: number): { lines: string[]; size: number }
   const lines = [words.slice(0, best).join(' '), words.slice(best).join(' ')]
   const longest = Math.max(...lines.map((l) => l.length))
   return { lines, size: Math.min(MAX_SIZE - 2, Math.max(MIN_SIZE, room / (longest * CHAR))) }
-}
-
-// 17 JUN 27, the way a border stamp prints it.
-function stampDay(date: string): string {
-  const [y, m, d] = date.split('-')
-  return `${d} ${MONTHS[Number(m) - 1]} ${y.slice(2)}`
-}
-
-// "Fall Supplier Fair" prints as FALL FAIR. Anything else keeps its name.
-function fairName(event: string): string {
-  const short = event.replace(/\bsupplier\b/i, '').replace(/\s+/g, ' ').trim()
-  return short || 'FAIR'
-}
-
-// "Club Express Spring" prints as SPRING. A name without a season gets one
-// from its month.
-const SEASONS = ['WINTER', 'WINTER', 'SPRING', 'SPRING', 'SPRING', 'SUMMER', 'SUMMER', 'SUMMER', 'FALL', 'FALL', 'FALL', 'WINTER']
-function clubSeason(stamp: StampData): string {
-  const rest = stamp.event.replace(/club\s*express/i, '').replace(/\s+/g, ' ').trim()
-  return rest ? rest.toUpperCase() : SEASONS[Number(stamp.date.slice(5, 7)) - 1]
 }
 
 interface Line {
@@ -117,23 +97,26 @@ const BANNER: Heights = { top: [52, 38], rule: [62, 66], sub: [82, 85], subSize:
 function layoutFor(stamp: StampData, shape: StampShape): Layout {
   switch (stamp.activity) {
     case 'fair':
-      return stacked(fairName(stamp.event), (stamp.location || stampDay(stamp.date)).toUpperCase(), shape, BANNER)
+      return stacked('Supplier fair', FISCAL_YEAR, shape, BANNER)
     case 'hub':
-      return stacked(stamp.supplier || 'Hub course', 'HUB', shape, SHIELD)
+      return stacked('Hub course', FISCAL_YEAR, shape, SHIELD)
     case 'club':
       // A diamond is narrow top and bottom, so the words sit in its middle.
       return {
         lines: [
           { text: 'CLUB', y: 43, size: 18, room: 54, kind: 'name' },
           { text: 'EXPRESS', y: 61, size: 18, room: 92, kind: 'name' },
-          { text: clubSeason(stamp), y: 81, size: 12.5, room: SUB_ROOM.diamond, kind: 'sub' },
+          { text: FISCAL_YEAR, y: 81, size: 12.5, room: SUB_ROOM.diamond, kind: 'sub' },
         ],
         ruleY: 67,
       }
     case 'quota':
-      return stacked('Quota', stampDay(stamp.date), shape, PLAIN)
+    case 'growth':
+      // Never drawn: the results get seals, not stamps.
+      return stacked(stamp.activity === 'quota' ? 'Quota' : 'Growth', FISCAL_YEAR, shape, PLAIN)
     case 'training':
-      return stacked(stamp.supplier || stamp.event, stampDay(stamp.date), shape, PLAIN)
+      // In person or virtual goes in the caption under the stamp.
+      return stacked('Training', FISCAL_YEAR, shape, PLAIN)
   }
 }
 
@@ -210,7 +193,7 @@ function Shape({ shape }: { shape: StampShape }) {
 }
 
 export function Stamp({ stamp, repEmail, landing = false }: Props) {
-  const look = stampLook(stamp.activity, stamp.supplier, repEmail, stamp.id)
+  const look = stampLook(stamp.activity, repEmail, stamp.id)
   const { lines, ruleY } = layoutFor(stamp, look.shape)
   const ref = useRef<SVGSVGElement>(null)
   const words = lines.map((l) => l.text).join('|')

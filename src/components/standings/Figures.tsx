@@ -23,12 +23,12 @@ export function Figures({ figures, scope }: Props) {
           </span>
         </dd>
       </div>
-      {/* Everyone with the four activities in, qualified or still waiting on quota. */}
+      {/* Everyone with the four activities in, qualified or still waiting on year-end results. */}
       <div className="figures__item">
         <dt>Activities done</dt>
         <dd>
           <span className="figures__value">{done}</span>
-          <span className="figures__unit"> {done === 1 ? 'rep has' : 'reps have'} all four, quota or not</span>
+          <span className="figures__unit"> {done === 1 ? 'rep has' : 'reps have'} all four, results or not</span>
         </dd>
       </div>
       <div className="figures__item">

@@ -6,11 +6,11 @@
 
 import { memo, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
 import { Link } from 'react-router'
-import { ACTIVITIES, ACTIVITY_NAMES, QUOTA_DATE, type Activity } from '../../config'
+import { ACTIVITIES, ACTIVITY_NAMES, QUOTA_DATE, isResult, type Activity } from '../../config'
 import { boardPieces, openFrom, type Piece, type Span } from '../../lib/board'
 import { DATA_PAGE } from '../../lib/book'
 import { longDate, plural } from '../../lib/format'
-import { progressLabel, quotaWhen, statusWord } from '../../lib/messages'
+import { progressLabel, resultsDay, statusWord } from '../../lib/messages'
 import { dayBefore, lineIndex, type Change, type StandingRow } from '../../lib/ranking'
 import { lastStampDay } from '../../lib/rules'
 import { useApp, type SlideFrom } from '../../state/AppState'
@@ -46,6 +46,7 @@ const KEY_NAMES: Record<Activity, string> = {
   hub: 'Hub courses',
   club: 'Club Express',
   quota: 'quota',
+  growth: 'growth target',
 }
 
 // "June 16", no year: the whole board is one program year.
@@ -82,8 +83,8 @@ function ChangeCell({ change, since }: { change: Change; since: string | null })
   }
 }
 
-// Five marks in activity order, filled once that minimum is met. Quota's
-// goes gold, like the seal it stands for.
+// Six marks in activity order, filled once that minimum is met. The two
+// year-end results go gold, like the seals they stand for.
 function Marks({ row }: { row: StandingRow }) {
   return (
     <>
@@ -95,7 +96,7 @@ function Marks({ row }: { row: StandingRow }) {
       <span className="visually-hidden">
         {ACTIVITIES.map((a) => {
           const label = progressLabel(row.stats.progress[a])
-          return `${ACTIVITY_NAMES[a]} ${a === 'quota' ? label.toLowerCase() : label}`
+          return `${ACTIVITY_NAMES[a]} ${isResult(a) ? label.toLowerCase() : label}`
         }).join(', ')}
       </span>
     </>
@@ -429,8 +430,8 @@ export function Board({ rows, viewAsId, team, query, full, opened, onOpen, onCle
             <circle cx="10" cy="10" r="8.5" />
           </svg>
           <span>
-            Nobody{team ? ` on ${team}` : ''} has met all five yet.
-            {ctx && ctx.today <= QUOTA_DATE ? ` ${quotaWhen()}.` : ''}
+            Nobody{team ? ` on ${team}` : ''} has met all six yet.
+            {ctx && ctx.today <= QUOTA_DATE ? ` Year-end results land ${resultsDay()}.` : ''}
           </span>
         </span>
       </td>
@@ -439,7 +440,7 @@ export function Board({ rows, viewAsId, team, query, full, opened, onOpen, onCle
   const cutRow = (
     <tr key="cut" className="board__cut" role="row">
       <td colSpan={COLUMNS} role="cell">
-        <span className="board__cut-label">President’s Club line: all five met</span>
+        <span className="board__cut-label">President’s Club line: all six met</span>
       </td>
     </tr>
   )

@@ -1,9 +1,10 @@
-// PostHog: nothing before consent, the five events after it, and nothing in
-// them that says who someone is. PostHog itself is faked (tests/fakes.ts),
-// so nothing here reaches a real project.
+// PostHog: nothing before consent, the four events after it, and nothing in
+// them that says who someone is, or what event a stamp was for. Nobody signs
+// in, so nobody is identified. PostHog itself is faked (tests/fakes.ts), so
+// nothing here reaches a real project.
 
 import { expect, test, type Page } from '@playwright/test'
-import { ANON, EMAIL, fakePostHog, fakeSupabase, POSTHOG, signInWithCode, USER_ID, type Fake } from './fakes.ts'
+import { ANON, fakePostHog, fakeSupabase, POSTHOG, ROSTER } from './fakes.ts'
 
 // config.js for the demo with PostHog on: no Supabase, so it's the sample data.
 const demoWithPostHog = (page: Page) =>
@@ -26,9 +27,11 @@ test.beforeEach(async ({ page }) => {
 const consentGiven = (page: Page) => page.addInitScript(() => window.localStorage.setItem('pcp-consent-v1', 'granted'))
 const shown = (page: Page) => page.locator('.book__slot')
 
-// Nothing about who: no sample rep's name, no email, no rep id in a URL.
+// Nothing about who: no rep's name, no email, no rep id in a URL. And
+// nothing about which event a stamp was for.
 const anonymous = (raw: string) => {
-  expect(raw).not.toMatch(/hannah|kowalski|pat-rivera|pat\.rivera|@example\.com/i)
+  expect(raw).not.toMatch(/hannah|kowalski|pat-rivera|pat\.rivera|jo-park|sam-lee|@example\.com/i)
+  expect(raw).not.toMatch(/activity_title|"supplier"|Zebra|workshop/i)
 }
 
 test('nothing goes to PostHog until someone says yes', async ({ page }) => {
@@ -36,7 +39,7 @@ test('nothing goes to PostHog until someone says yes', async ({ page }) => {
   const posthog = await fakePostHog(page)
   await page.goto('./#/passport/hannah-kowalski?page=3')
   await expect(page.getByRole('heading', { name: 'Help improve the passport?' })).toBeVisible()
-  await shown(page).getByRole('button', { name: /^Zebra solutions workshop, September 23, 2026/ }).click()
+  await shown(page).getByRole('button', { name: /^Supplier trainings, stamp 1,/ }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click()
   await page.waitForTimeout(1500)
   expect(posthog.requests).toEqual([])
@@ -65,10 +68,10 @@ test('with consent, the passport events go out and say nothing about who', async
   await page.getByRole('button', { name: 'Previous page' }).click()
 
   // stamp_viewed.
-  await shown(page).getByRole('button', { name: /^Zebra solutions workshop, September 23, 2026/ }).click()
+  await shown(page).getByRole('button', { name: /^Supplier trainings, stamp 2,/ }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click()
   // activity_clicked, from the checklist.
-  await page.goto('./#/passport/hannah-kowalski?page=7')
+  await page.goto('./#/passport/hannah-kowalski?page=8')
   await shown(page).getByRole('button', { name: /^Hub training:/ }).click()
 
   await expect.poll(() => posthog.named('stamp_viewed').length, { timeout: 15_000 }).toBe(1)
@@ -78,7 +81,7 @@ test('with consent, the passport events go out and say nothing about who', async
   const [viewed] = posthog.named('passport_viewed')
   expect(viewed.properties).toMatchObject({ own_passport: true, opened_on_page: 3, app_mode: 'demo' })
   expect(String(viewed.properties.$current_url)).toContain('#/passport/:rep')
-  expect(posthog.named('stamp_viewed')[0].properties).toMatchObject({ activity_type: 'in_person_training', activity_title: 'Zebra solutions workshop', supplier: 'Zebra', page: 3 })
+  expect(posthog.named('stamp_viewed')[0].properties).toMatchObject({ activity_type: 'in_person_training', stamp_number: 2, page: 3 })
   expect(posthog.named('activity_clicked')[0].properties).toMatchObject({ activity_type: 'hub_training', minimum: 2, from: 'checklist' })
 
   // Only the passport's own events: no pageviews, no autocapture, no replay.
@@ -124,51 +127,39 @@ test('answering the cookie question doesn’t move the page', async ({ page }) =
   expect(await page.evaluate(() => window.scrollY)).toBe(before)
 })
 
-// A rep with everything done by late June: four in-person trainings, two
-// fairs, two Hub courses, both Club Express sessions and the quota.
-const DONE: Fake = {
-  rep: { email: EMAIL, name: 'Pat Rivera', team: 'POSB' },
-  stamps: [
-    ...['A', 'B', 'C', 'D'].map((x, i) => ({
-      earned_at: `2026-0${8 + (i % 2)}-1${i}`,
-      activity: { type: 'in_person_training', title: `Supplier ${x} solutions workshop`, supplier: `Supplier ${x}`, location: 'Greenville' },
-    })),
-    { earned_at: '2026-09-10', activity: { type: 'supplier_fair', title: 'Fall Supplier Fair', supplier: null, location: 'Atlanta' } },
-    { earned_at: '2026-12-03', activity: { type: 'supplier_fair', title: 'Winter Supplier Fair', supplier: null, location: 'Dallas' } },
-    { earned_at: '2026-10-01', activity: { type: 'hub_training', title: 'Video room design', supplier: 'Supplier C', location: null } },
-    { earned_at: '2026-11-02', activity: { type: 'hub_training', title: 'Fabric networking 101', supplier: 'Supplier F', location: null } },
-    { earned_at: '2026-10-14', activity: { type: 'club_express', title: 'Club Express Fall', supplier: null, location: 'Greenville' } },
-    { earned_at: '2027-06-17', activity: { type: 'club_express', title: 'Club Express Spring', supplier: null, location: 'Greenville' } },
-    { earned_at: '2027-06-28', activity: { type: 'quota', title: 'FY27 sales growth quota', supplier: null, location: null } },
-  ],
-}
-
-test('a signed-in rep is known by their user id, signs in once, and completes once', async ({ page }) => {
-  await page.clock.setFixedTime(new Date('2027-06-29T16:00:00Z'))
+test('the growth target row on the checklist is tracked as its own activity', async ({ page }) => {
+  await demoWithPostHog(page)
   await consentGiven(page)
-  await fakeSupabase(page, DONE, ANON, 'phc_test')
   const posthog = await fakePostHog(page)
-  await page.goto('./')
-  await signInWithCode(page)
-  await expect(page).toHaveURL(/#\/passport\/pat-rivera$/)
+  await page.goto('./#/passport/hannah-kowalski?page=8')
+  await shown(page).getByRole('button', { name: /^Supplier growth target:/ }).click()
+  await expect.poll(() => posthog.named('activity_clicked').length, { timeout: 15_000 }).toBe(1)
+  expect(posthog.named('activity_clicked')[0].properties).toMatchObject({ activity_type: 'growth_target', minimum: 1, from: 'checklist' })
+})
 
-  await expect.poll(() => posthog.named('signed_in').length, { timeout: 15_000 }).toBe(1)
-  await expect.poll(() => posthog.named('passport_completed').length, { timeout: 15_000 }).toBe(1)
+test('the live passport is anonymous: no identify, no sign-in, and no rep in the address', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-07T15:00:00'))
+  await consentGiven(page)
+  await fakeSupabase(page, ROSTER, ANON, 'phc_test')
+  const posthog = await fakePostHog(page)
+  await page.goto('./#/passport/pat-rivera?page=3')
   await expect.poll(() => posthog.named('passport_viewed').length, { timeout: 15_000 }).toBe(1)
+  await shown(page).getByRole('button', { name: /^Supplier trainings, stamp 1,/ }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click()
+  await expect.poll(() => posthog.named('stamp_viewed').length, { timeout: 15_000 }).toBe(1)
 
-  // Identified by the Supabase user id, with their team and nothing personal.
-  const identify = posthog.named('$identify')
-  expect(identify.length).toBeGreaterThan(0)
-  expect(identify.every((e) => e.properties.distinct_id === USER_ID)).toBe(true)
-  expect(posthog.named('signed_in')[0].properties).toMatchObject({ distinct_id: USER_ID, method: 'code', app_mode: 'live' })
-  expect(posthog.named('passport_completed')[0].properties).toMatchObject({ source: 'supabase', as_of: '2027-06-29', stamps_total: 11 })
-  expect(posthog.named('passport_viewed')[0].properties).toMatchObject({ own_passport: true, qualified: true, minimums_met: 5 })
+  // Nobody is "their own passport" when nobody signs in.
+  const [viewed] = posthog.named('passport_viewed')
+  expect(viewed.properties).toMatchObject({ own_passport: null, opened_on_page: 3, app_mode: 'live' })
+  expect(String(viewed.properties.$current_url)).toContain('#/passport/:rep')
+  expect(posthog.named('$identify')).toEqual([])
+  expect(posthog.named('signed_in')).toEqual([])
+  // Every event comes from the same anonymous browser id.
+  expect(new Set(posthog.events.map((e) => e.properties.distinct_id)).size).toBe(1)
   for (const e of posthog.events) anonymous(e.raw)
 
-  // A reload isn't a new sign-in, and the completion isn't sent twice.
-  await page.reload()
+  // Opening another passport is just another view, from the same browser.
+  await page.goto('./#/passport/jo-park')
   await expect.poll(() => posthog.named('passport_viewed').length, { timeout: 15_000 }).toBe(2)
-  await page.waitForTimeout(1000)
-  expect(posthog.named('signed_in')).toHaveLength(1)
-  expect(posthog.named('passport_completed')).toHaveLength(1)
+  expect(posthog.named('passport_completed')).toEqual([])
 })

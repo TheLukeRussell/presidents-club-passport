@@ -1,6 +1,6 @@
-/* Page 8, the quota seal, set like the foot of a certificate on the same
+/* Pages 9 and 10, the year-end seals, set like the foot of a certificate on the same
    security paper as the activity pages: the heading, the seal (or the blind
-   ring waiting for it), who it was awarded to and when, and the
+   ring waiting for it), who it was awarded to, and the
    endorsement. The seal press and its moment are at the bottom. */
 
 .seal-page .page__body { align-items: center; text-align: center; }
@@ -44,7 +44,6 @@
   text-transform: uppercase;
   text-wrap: balance;
 }
-.seal-page__date { font-variant-numeric: tabular-nums; }
 /* Only ever hide one, never set the other visible: the hidden sizer copy
    of this page would show through. */
 .seal-page:not(.is-sealed) .seal-page__after,

@@ -1,8 +1,9 @@
 // Turns the two tabs (reps, and the stamps they've earned) into reps with
-// their stamps in date order. Everything else reads this.
+// their stamps in date order, plus any supplier growth-target results.
+// Everything else reads this.
 
 import type { Activity } from '../config'
-import type { PassportData, StampRow, TrainingFormat } from '../data/types'
+import type { GrowthRow, PassportData, StampRow, TrainingFormat } from '../data/types'
 
 export interface Rep {
   id: string // url-safe, from the email
@@ -20,7 +21,7 @@ export interface Stamp {
   activity: Activity
   event: string
   supplier: string
-  date: string // YYYY-MM-DD
+  date: string // YYYY-MM-DD, or '' in the live passport, which only has counts
   format: TrainingFormat | ''
   location: string
 }
@@ -29,6 +30,9 @@ export interface Model {
   reps: Rep[] // sorted by name
   stamps: Stamp[] // everyone's, sorted by date
   byRep: Map<string, Stamp[]> // by email, each sorted by date
+  // Supplier growth-target results by email: met or not, and the day the
+  // result came in ('' for no date). No entry means no result yet.
+  growth: Map<string, GrowthResult>
 }
 
 const NONE: Stamp[] = []
@@ -91,11 +95,26 @@ export function buildModel(data: PassportData): Model {
     .filter((row) => emails.has(row.rep_email))
     .map(stampFrom)
     .sort(byDate)
-  return { reps: reps.sort((a, b) => a.name.localeCompare(b.name)), stamps, byRep: group(stamps) }
+  const growth = new Map((data.growth ?? []).filter((row) => emails.has(row.rep_email)).map((row) => [row.rep_email, resultFrom(row)]))
+  return { reps: reps.sort((a, b) => a.name.localeCompare(b.name)), stamps, byRep: group(stamps), growth }
 }
 
 export function stampsOf(model: Model, rep: Rep): Stamp[] {
   return model.byRep.get(rep.email) ?? NONE
+}
+
+export interface GrowthResult {
+  met: boolean
+  date: string
+}
+const resultFrom = (row: GrowthRow): GrowthResult => ({ met: row.met === true, date: typeof row.date === 'string' ? row.date : '' })
+
+// A rep's supplier growth-target result: true, false, or null for none yet.
+// Pass `today` to leave out a result that came in after it.
+export function growthOf(model: Model, rep: Rep, today?: string): boolean | null {
+  const result = model.growth.get(rep.email)
+  if (!result || (today && result.date && result.date > today)) return null
+  return result.met
 }
 
 export function findRep(model: Model, repId: string): Rep | undefined {
@@ -110,4 +129,13 @@ export function withStamps(model: Model, rows: StampRow[]): Model {
   if (!added.length) return model
   const stamps = [...model.stamps, ...added].sort(byDate)
   return { ...model, stamps, byRep: group(stamps) }
+}
+
+// The demo's year-end results: a new model with these growth-target results
+// in. The latest result for a rep wins, the same as the importer.
+export function withGrowth(model: Model, rows: GrowthRow[]): Model {
+  if (!rows.length) return model
+  const growth = new Map(model.growth)
+  for (const row of rows) growth.set(row.rep_email, resultFrom(row))
+  return { ...model, growth }
 }

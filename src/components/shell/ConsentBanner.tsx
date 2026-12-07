@@ -73,9 +73,8 @@ export function ConsentBanner() {
               Help improve the passport?
             </h2>
             <p>
-              {runtime.mode === 'live'
-                ? 'With your OK, the passport counts which pages and stamps you open, so we can see what’s useful. It stores an ID in this browser, and while you’re signed in it’s linked to your passport account (never your email). Nothing is used for ads.'
-                : 'With your OK, the passport counts which pages and stamps get opened, so we can see what’s useful. It stores an anonymous ID in this browser. Nothing is used for ads.'}
+              With your OK, the passport counts which pages and stamps get opened, so we can see what’s useful. It stores an anonymous ID in this
+              browser and never knows who you are. Nothing is used for ads.
             </p>
           </div>
           <div className="consent__actions">

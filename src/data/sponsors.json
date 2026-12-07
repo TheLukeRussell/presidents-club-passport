@@ -1,0 +1,13 @@
+{
+  "sponsors": [
+    { "name": "Supplier A", "tier": "Platinum", "logo": "" },
+    { "name": "Supplier B", "tier": "Platinum", "logo": "" },
+    { "name": "Supplier C", "tier": "Gold", "logo": "" },
+    { "name": "Supplier D", "tier": "Gold", "logo": "" },
+    { "name": "Supplier E", "tier": "Gold", "logo": "" },
+    { "name": "Supplier F", "tier": "Silver", "logo": "" },
+    { "name": "Supplier G", "tier": "Silver", "logo": "" },
+    { "name": "Supplier H", "tier": "Silver", "logo": "" },
+    { "name": "Supplier I", "tier": "Silver", "logo": "" }
+  ]
+}

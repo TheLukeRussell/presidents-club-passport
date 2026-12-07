@@ -1,10 +1,10 @@
 // One slot on an activity page. A stamp the rep earned is a button that
 // opens its detail slip. A slot still to fill is a dashed outline that says
-// so, with no event or date: the passport only shows what a rep has done.
-// Also the compact row a stamp gets in the Also attended list.
+// so. Neither names an event, a supplier, a date or a place: the passport
+// only shows how many of each a rep has done.
 
+import { ACTIVITY_NAMES } from '../../config'
 import type { Stamp as StampData } from '../../lib/model'
-import { longDate, shortDate } from '../../lib/format'
 import { stampLook } from '../../lib/stamps'
 import { Stamp } from './Stamp'
 import { Stamper } from './Stamper'
@@ -12,16 +12,18 @@ import './StampSlot.css'
 
 interface Props {
   stamp: StampData | null // null for a slot that's still needed
+  // Which stamp this is on the page, from 1.
+  number: number
   repEmail: string
   // True while today's stamp is coming down on this slot.
   landing: boolean
-  onOpen: (stamp: StampData) => void
+  onOpen: (stamp: StampData, number: number) => void
   focusable: boolean
 }
 
-// The small line under a stamp: how a training was held, where a fair or
-// Club Express was, and that a Hub course is done online. A training with
-// no format reads Virtual, since that's how the minimum counts it.
+// The small line under a stamp: how a training was held, and that a Hub
+// course is done online. A training with no format reads Virtual, since
+// that's how the minimum counts it.
 function stampCaption(stamp: StampData): string {
   switch (stamp.activity) {
     case 'training':
@@ -29,22 +31,14 @@ function stampCaption(stamp: StampData): string {
     case 'hub':
       return 'Online course'
     default:
-      return stamp.location || 'In person'
+      return 'In person'
   }
 }
 
-// What a stamp is called in a list or a button name.
-function stampName(stamp: StampData): string {
-  if (stamp.activity === 'hub') return `${stamp.supplier} Hub course, ${stamp.event}`
-  return stamp.event || stamp.supplier
-}
-
-// The button's name: what it was, when, how or where, then what it does.
-// "Zebra solutions workshop, September 23, 2026, in person. Show details"
-function stampLabel(stamp: StampData): string {
-  const caption = stampCaption(stamp)
-  const how = stamp.activity === 'training' ? caption.toLowerCase() : stamp.activity === 'hub' ? 'online' : caption
-  return `${stampName(stamp)}, ${longDate(stamp.date)}, ${how}. Show details`
+// The button's name: which stamp it is and how it was done, then what it
+// does. "Supplier trainings, stamp 2, in person. Show details"
+function stampLabel(stamp: StampData, number: number): string {
+  return `${ACTIVITY_NAMES[stamp.activity]}, stamp ${number}, ${stampCaption(stamp).toLowerCase()}. Show details`
 }
 
 // An empty stamp's worth of room, so a slot is the same size stamped or not
@@ -55,7 +49,7 @@ const ROOM = (
   </span>
 )
 
-export function StampSlot({ stamp, repEmail, landing, onOpen, focusable }: Props) {
+export function StampSlot({ stamp, number, repEmail, landing, onOpen, focusable }: Props) {
   if (!stamp) {
     return (
       <div className="slot slot--empty">
@@ -69,13 +63,13 @@ export function StampSlot({ stamp, repEmail, landing, onOpen, focusable }: Props
     )
   }
   // The stamper uses the same ink and lands at the same tilt as the stamp.
-  const look = stampLook(stamp.activity, stamp.supplier, repEmail, stamp.id)
+  const look = stampLook(stamp.activity, repEmail, stamp.id)
   return (
     <button
       type="button"
       className={`slot slot--stamped${landing ? ' is-landing' : ''}`}
-      onClick={() => onOpen(stamp)}
-      aria-label={stampLabel(stamp)}
+      onClick={() => onOpen(stamp, number)}
+      aria-label={stampLabel(stamp, number)}
       tabIndex={focusable ? 0 : -1}
       data-stamp={stamp.id}
     >
@@ -84,41 +78,6 @@ export function StampSlot({ stamp, repEmail, landing, onOpen, focusable }: Props
         {landing && <Stamper ink={look.ink} tilt={look.rotate} />}
       </span>
       <span className="slot__caption">{stampCaption(stamp)}</span>
-    </button>
-  )
-}
-
-interface RowProps {
-  stamp: StampData
-  repEmail: string
-  // True while today's stamp lands in the list instead of a slot.
-  isNew: boolean
-  onOpen: (stamp: StampData) => void
-  focusable: boolean
-}
-
-// Sep 23, 2026
-const rowDate = (date: string) => `${shortDate(date).split(', ')[1]}, ${date.slice(0, 4)}`
-
-// One stamp past the slots: its name, then the date and how or where.
-export function ExtraRow({ stamp, repEmail, isNew, onOpen, focusable }: RowProps) {
-  const { ink } = stampLook(stamp.activity, stamp.supplier, repEmail, stamp.id)
-  const named = stamp.activity === 'training' || stamp.activity === 'hub'
-  const caption = stampCaption(stamp)
-  const detail = stamp.activity === 'training' ? caption.toLowerCase() : stamp.activity === 'hub' ? stamp.event : caption
-  return (
-    <button
-      type="button"
-      className={`extra extra--ink-${ink}${isNew ? ' is-new' : ''}`}
-      onClick={() => onOpen(stamp)}
-      aria-label={stampLabel(stamp)}
-      tabIndex={focusable ? 0 : -1}
-      data-stamp={stamp.id}
-    >
-      <span className="extra__name">{named ? stamp.supplier || stamp.event : stamp.event}</span>
-      <span className="extra__meta">
-        {rowDate(stamp.date)}, {detail}
-      </span>
     </button>
   )
 }

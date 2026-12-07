@@ -1,0 +1,244 @@
+{
+  "growth_targets": [
+    {
+      "rep_email": "aisha.bello@example.com",
+      "met": false
+    },
+    {
+      "rep_email": "amelie.gagnon@example.com",
+      "met": false
+    },
+    {
+      "rep_email": "andre.thomas@example.com",
+      "met": true
+    },
+    {
+      "rep_email": "arjun.rao@example.com",
+      "met": true
+    },
+    {
+      "rep_email": "bea.sorensen@example.com",
+      "met": true
+    },
+    {
+      "rep_email": "ben.okoro@example.com",
+      "met": true
+    },
+    {
+      "rep_email": "brianna.cole@example.com",
+      "met": true
+    },
+    {
+      "rep_email": "caleb.turner@example.com",
+      "met": true
+    },
+    {
+      "rep_email": "chloe.whitaker@example.com",
+      "met": true
+    },
+    {
+      "rep_email": "clara.dubois@example.com",
+      "met": false
+    },
+    {
+      "rep_email": "cole.ashby@example.com",
+      "met": true
+    },
+    {
+      "rep_email": "declan.shea@example.com",
+      "met": true
+    },
+    {
+      "rep_email": "desmond.reyes@example.com",
+      "met": true
+    },
+    {
+      "rep_email": "devon.price@example.com",
+      "met": false
+    },
+    {
+      "rep_email": "diego.serrano@example.com",
+      "met": true
+    },
+    {
+      "rep_email": "elena.ruiz@example.com",
+      "met": true
+    },
+    {
+      "rep_email": "ethan.park@example.com",
+      "met": false
+    },
+    {
+      "rep_email": "felix.andersson@example.com",
+      "met": true
+    },
+    {
+      "rep_email": "fiona.brennan@example.com",
+      "met": true
+    },
+    {
+      "rep_email": "gabriel.okafor@example.com",
+      "met": true
+    },
+    {
+      "rep_email": "grace.nakamura@example.com",
+      "met": true
+    },
+    {
+      "rep_email": "hannah.kowalski@example.com",
+      "met": true
+    },
+    {
+      "rep_email": "harper.lindgren@example.com",
+      "met": true
+    },
+    {
+      "rep_email": "imani.carter@example.com",
+      "met": true
+    },
+    {
+      "rep_email": "ingrid.solberg@example.com",
+      "met": true
+    },
+    {
+      "rep_email": "isaac.patel@example.com",
+      "met": true
+    },
+    {
+      "rep_email": "janelle.moss@example.com",
+      "met": true
+    },
+    {
+      "rep_email": "jonah.becker@example.com",
+      "met": true
+    },
+    {
+      "rep_email": "jordan.hale@example.com",
+      "met": true
+    },
+    {
+      "rep_email": "kai.morales@example.com",
+      "met": true
+    },
+    {
+      "rep_email": "kendra.wallace@example.com",
+      "met": true
+    },
+    {
+      "rep_email": "leah.abramson@example.com",
+      "met": true
+    },
+    {
+      "rep_email": "lena.hoffmann@example.com",
+      "met": true
+    },
+    {
+      "rep_email": "liam.tremblay@example.com",
+      "met": true
+    },
+    {
+      "rep_email": "lucia.romero@example.com",
+      "met": true
+    },
+    {
+      "rep_email": "malik.grant@example.com",
+      "met": false
+    },
+    {
+      "rep_email": "marcus.bell@example.com",
+      "met": true
+    },
+    {
+      "rep_email": "mateo.silva@example.com",
+      "met": false
+    },
+    {
+      "rep_email": "megan.doyle@example.com",
+      "met": false
+    },
+    {
+      "rep_email": "mira.kapoor@example.com",
+      "met": true
+    },
+    {
+      "rep_email": "nadia.kerr@example.com",
+      "met": true
+    },
+    {
+      "rep_email": "naomi.feld@example.com",
+      "met": false
+    },
+    {
+      "rep_email": "noah.singh@example.com",
+      "met": true
+    },
+    {
+      "rep_email": "omar.haddad@example.com",
+      "met": false
+    },
+    {
+      "rep_email": "owen.fitzgerald@example.com",
+      "met": true
+    },
+    {
+      "rep_email": "paige.holloway@example.com",
+      "met": true
+    },
+    {
+      "rep_email": "priya.natarajan@example.com",
+      "met": true
+    },
+    {
+      "rep_email": "rahul.mehta@example.com",
+      "met": true
+    },
+    {
+      "rep_email": "rosa.delgado@example.com",
+      "met": true
+    },
+    {
+      "rep_email": "ryan.lindqvist@example.com",
+      "met": false
+    },
+    {
+      "rep_email": "sam.whitlock@example.com",
+      "met": false
+    },
+    {
+      "rep_email": "sofia.marchetti@example.com",
+      "met": true
+    },
+    {
+      "rep_email": "talia.ross@example.com",
+      "met": false
+    },
+    {
+      "rep_email": "tessa.lund@example.com",
+      "met": false
+    },
+    {
+      "rep_email": "theo.vance@example.com",
+      "met": true
+    },
+    {
+      "rep_email": "tyler.brooks@example.com",
+      "met": false
+    },
+    {
+      "rep_email": "victor.huang@example.com",
+      "met": false
+    },
+    {
+      "rep_email": "wren.castillo@example.com",
+      "met": false
+    },
+    {
+      "rep_email": "yuki.tanaka@example.com",
+      "met": true
+    },
+    {
+      "rep_email": "zoe.macleod@example.com",
+      "met": false
+    }
+  ]
+}

@@ -8,13 +8,14 @@ import { clubEventsMade, clubEventsMissed, countedStamps, countingStamps, lastSt
 import { modelOf, repOf, sheet, stampRow, statsOf, TODAY } from './test-helpers'
 
 const [FALL, SPRING] = CLUB_EXPRESS
-// Everything it takes, quota included.
-const ALL = '4 in person, 2 fairs, 2 hub, fall, spring, quota'
+// Everything it takes, both year-end results included.
+const DONE = '4 in person, 2 fairs, 2 hub, fall, spring'
+const ALL = `${DONE}, quota, growth`
 
 describe('the minimums', () => {
   it('match the brief', () => {
-    expect(MINIMUMS).toEqual({ training: 4, fair: 2, hub: 2, club: 2, quota: 1 })
-    expect(ACTIVITIES).toEqual(['training', 'fair', 'hub', 'club', 'quota'])
+    expect(MINIMUMS).toEqual({ training: 4, fair: 2, hub: 2, club: 2, quota: 1, growth: 1 })
+    expect(ACTIVITIES).toEqual(['training', 'fair', 'hub', 'club', 'quota', 'growth'])
   })
 })
 
@@ -51,18 +52,23 @@ describe('repStats', () => {
       ['hub', 1, false],
       ['club', 1, false],
       ['quota', 0, false],
+      ['growth', 0, false],
     ])
     expect(stats).toMatchObject({ met: 1, total: 8, activitiesDone: false, qualified: false, outOfReach: [] })
   })
 
-  it('has activities done once all four are met, and qualified with the quota too', () => {
-    expect(statsOf('4 in person, 2 fairs, 2 hub, fall, spring')).toMatchObject({ met: 4, activitiesDone: true, qualified: false })
-    expect(statsOf(ALL)).toMatchObject({ met: 5, total: 11, activitiesDone: true, qualified: true })
+  it('has activities done once all four are met, and qualified with both year-end results too', () => {
+    expect(statsOf(DONE)).toMatchObject({ met: 4, activitiesDone: true, qualified: false })
+    expect(statsOf(`${DONE}, quota`)).toMatchObject({ met: 5, activitiesDone: true, qualified: false })
+    expect(statsOf(ALL)).toMatchObject({ met: 6, total: 12, activitiesDone: true, qualified: true })
   })
 
-  it('counts the gold seal as a stamp, and once is enough', () => {
+  it('counts each gold seal as a stamp, and once is enough', () => {
     expect(statsOf('quota').progress.quota).toMatchObject({ counted: 1, minimum: 1, met: true })
     expect(statsOf('quota').total).toBe(1)
+    expect(statsOf('growth').progress.growth).toMatchObject({ counted: 1, minimum: 1, met: true, stamps: [] })
+    expect(statsOf('growth').total).toBe(1)
+    expect(statsOf('quota, growth').total).toBe(2)
   })
 
   it('starts the year at zero, with nothing out of reach', () => {
@@ -184,27 +190,57 @@ describe('the quota', () => {
   })
 
   it('puts every unmet minimum out of reach once the year has closed', () => {
-    const stats = statsOf('4 in person, 2 fairs, 2 hub, fall, spring', { today: '2027-07-01' })
-    expect(stats.outOfReach).toEqual(['quota'])
+    const stats = statsOf(DONE, { today: '2027-07-01' })
+    expect(stats.outOfReach).toEqual(['quota', 'growth'])
     expect(statusOf(stats)).toBe('out-of-reach')
-    expect(statsOf('2 fairs', { today: '2027-07-01' }).outOfReach).toEqual(['training', 'hub', 'club', 'quota'])
+    expect(statsOf('2 fairs', { today: '2027-07-01' }).outOfReach).toEqual(['training', 'hub', 'club', 'quota', 'growth'])
+  })
+})
+
+describe('the supplier growth target', () => {
+  it('is a result, not a stamp: pending until it comes in, then met or not', () => {
+    expect(statsOf('').progress.growth).toMatchObject({ counted: 0, met: false, short: 1, reachable: true })
+    expect(statsOf('growth').progress.growth).toMatchObject({ counted: 1, met: true, short: 0, reachable: true })
+    expect(statsOf('growth not met').progress.growth).toMatchObject({ counted: 0, met: false, short: 1, reachable: false })
+    expect(statsOf('growth not met').total).toBe(0)
+  })
+
+  it('puts a rep out of reach as soon as it comes in not met', () => {
+    const stats = statsOf(`${DONE}, quota, growth not met`)
+    expect(stats.outOfReach).toEqual(['growth'])
+    expect(statusOf(stats)).toBe('out-of-reach')
+  })
+
+  it('goes out of reach with the rest once the year closes without it', () => {
+    expect(statsOf('', { today: QUOTA_DATE }).progress.growth.reachable).toBe(true)
+    expect(statsOf('', { today: '2027-07-01' }).progress.growth.reachable).toBe(false)
+    expect(statsOf('growth', { today: '2027-07-01' }).progress.growth.reachable).toBe(true)
+  })
+
+  it('takes the latest result for a rep', () => {
+    const model = buildModel({ ...sheet({ Ana: '' }), growth: [{ rep_email: 'ana@example.com', met: true }] })
+    expect(repStats(model, repOf(model, 'Ana'), TODAY).progress.growth.met).toBe(true)
+    const ignored = buildModel({ ...sheet({ Ana: '' }), growth: [{ rep_email: 'nobody@example.com', met: true }] })
+    expect(ignored.growth.size).toBe(0)
   })
 })
 
 describe('statusOf', () => {
   it('reads qualified, on track, out of reach or to go', () => {
     expect(statusOf(statsOf(ALL))).toBe('qualified')
-    expect(statusOf(statsOf('4 in person, 2 fairs, 2 hub, fall, spring'))).toBe('on-track')
+    expect(statusOf(statsOf(DONE))).toBe('on-track')
+    // One year-end result in and the other still to come is still on track.
+    expect(statusOf(statsOf(`${DONE}, quota`))).toBe('on-track')
     expect(statusOf(statsOf('4 in person, 2 fairs, 2 hub'))).toBe('out-of-reach')
     expect(statusOf(statsOf('3 in person, 1 fair, 1 hub, fall'))).toBe('to-go')
-    // The quota alone doesn't make a rep on track.
-    expect(statusOf(statsOf('quota, fall'))).toBe('to-go')
+    // The year-end results alone don't make a rep on track.
+    expect(statusOf(statsOf('quota, growth, fall'))).toBe('to-go')
   })
 })
 
 describe('stillNeeded', () => {
-  it('lists the unmet minimums in activity order, quota included', () => {
-    expect(stillNeeded(statsOf('4 in person, 1 fair, fall')).map((p) => p.activity)).toEqual(['fair', 'hub', 'club', 'quota'])
+  it('lists the unmet minimums in activity order, the year-end results included', () => {
+    expect(stillNeeded(statsOf('4 in person, 1 fair, fall')).map((p) => p.activity)).toEqual(['fair', 'hub', 'club', 'quota', 'growth'])
     expect(stillNeeded(statsOf(ALL))).toEqual([])
   })
 })
@@ -224,6 +260,12 @@ describe('lastStampDay', () => {
 
   it('is null with no stamps at all', () => {
     expect(lastStampDay(modelOf({ Ana: '' }), TODAY)).toBeNull()
+  })
+
+  // The live passport only has counts, so its stamps have no dates.
+  it('is null when no stamp has a date', () => {
+    const model = buildModel({ reps: sheet({ Ana: '' }).reps, stamps: [stampRow('Ana', 'fair', '')] })
+    expect(lastStampDay(model, TODAY)).toBeNull()
   })
 })
 

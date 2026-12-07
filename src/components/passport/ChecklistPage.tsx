@@ -1,14 +1,12 @@
-// Page 7: the President’s Club checklist. All five minimums in one place,
-// each a row that turns to its own page, with a tick once it's met. When
-// the fifth one lands, a big QUALIFIED entry stamp goes on the page.
+// Page 8: the President’s Club checklist. All six minimums in one place,
+// each a row that turns to its own page, with a tick once it's met. Once
+// all six are in, a big QUALIFIED entry stamp is on the page.
 
-import { useState } from 'react'
-import { ACTIVITIES, ACTIVITY_NAMES, CLUB_EXPRESS, MINIMUMS, PROGRAM_YEAR, type Activity } from '../../config'
-import { pageForActivity } from '../../lib/book'
-import { stampDate } from '../../lib/format'
-import { lineMessage, progressLabel, quotaWhen } from '../../lib/messages'
+import { ACTIVITIES, ACTIVITY_NAMES, CLUB_EXPRESS, FISCAL_YEAR, MINIMUMS, PROGRAM_YEAR, type Activity } from '../../config'
+import { CHECKLIST_PAGE, pageForActivity } from '../../lib/book'
+import { lineMessage, progressLabel, resultsWhen } from '../../lib/messages'
 import type { Rep } from '../../lib/model'
-import { countingStamps, type Context, type Progress, type RepStats } from '../../lib/rules'
+import type { Context, RepStats } from '../../lib/rules'
 import { Page } from './Page'
 import './VisaPage.css'
 import './ChecklistPage.css'
@@ -19,8 +17,6 @@ interface Props {
   ctx: Context
   onGo: (page: number) => void
   still: boolean
-  // The quota seal is being pressed on the page beside this one (a spread).
-  holdQuota: boolean
 }
 
 // What each minimum takes, under its name.
@@ -34,9 +30,11 @@ function takes(activity: Activity): string {
     case 'hub':
       return `${n} supplier courses on the Hub`
     case 'club':
-      return n === CLUB_EXPRESS.length ? `Both, ${CLUB_EXPRESS.map((e) => e.title.replace('Club Express ', '')).join(' and ')}` : `${n} events`
+      return n === CLUB_EXPRESS.length ? 'Both events' : `${n} events`
     case 'quota':
       return 'Hit it for the gold seal'
+    case 'growth':
+      return 'Met, as the supplier reports it'
   }
 }
 
@@ -46,58 +44,34 @@ const keepDate = (text: string) => text.replace(/ (\d+)$/, '\u00a0$1')
 // "3 of 4 in person" may wrap, but only between the count and "in person".
 const keepTogether = (text: string) => text.replace(/(\d) of (\d)/, '$1\u00a0of\u00a0$2').replace('in person', 'in\u00a0person')
 
-// The day the last minimum was met: the latest of the days each one got its
-// final counting stamp. That's the date on the QUALIFIED stamp.
-function qualifiedOn(stats: RepStats): string {
-  return ACTIVITIES.map((a) => {
-    const p = stats.progress[a]
-    return countingStamps(a, p.stamps)[p.minimum - 1]?.date ?? ''
-  }).reduce((latest, date) => (date > latest ? date : latest), '')
-}
-
-export function ChecklistPage({ stats, ctx, onGo, still, holdQuota }: Props) {
-  // While the gold seal is being pressed on page 8 beside it, this page shows
-  // quota as it was, so the tick and the QUALIFIED stamp don't give the
-  // moment away before the seal lifts.
-  const holding = stats.progress.quota.met && holdQuota
-  const shownMet = (p: Progress) => p.met && !(holding && p.activity === 'quota')
-  const qualified = stats.qualified && !holding
-
-  // The stamp comes down once, the moment the seal lifts. Turn to the page
-  // later and it's simply there.
-  const [wasHolding, setWasHolding] = useState(holding)
-  const [lands, setLands] = useState(false)
-  if (wasHolding !== holding) {
-    setWasHolding(holding)
-    if (wasHolding) setLands(true)
-  }
-  const stampLands = qualified && lands && !still
-
-  const met = ACTIVITIES.filter((a) => shownMet(stats.progress[a])).length
+export function ChecklistPage({ stats, ctx, onGo, still }: Props) {
+  const { qualified } = stats
   const message = lineMessage(stats, ctx)
+  const when = resultsWhen(stats)
   let note: { head?: string; sub: string } | null = null
   if (stats.outOfReach.length) note = message
-  else if (!qualified && stats.activitiesDone) note = { head: 'On track', sub: `All four activities done. ${keepDate(quotaWhen())}.` }
-  else if (!qualified) note = { sub: `Meet all five to qualify. ${keepDate(quotaWhen())}.` }
+  else if (!qualified && stats.activitiesDone) note = { head: 'On track', sub: `All four activities done. ${keepDate(when)}.` }
+  else if (!qualified) note = { sub: `Meet all six to qualify.${when ? ` ${keepDate(when)}.` : ''}` }
 
   return (
-    <Page kind="visa" label="President’s Club checklist" folio={7} className="checklist">
+    <Page kind="visa" label="President’s Club checklist" folio={CHECKLIST_PAGE} className="checklist">
       <header className="checklist__head">
         <h2 className="checklist__title">President’s Club {PROGRAM_YEAR}</h2>
         <p className="checklist__count">
-          {met} of {ACTIVITIES.length} met
+          {stats.met} of {ACTIVITIES.length} met
         </p>
       </header>
 
       <ul className="checklist__list">
         {ACTIVITIES.map((activity) => {
           const p = stats.progress[activity]
-          const done = shownMet(p)
+          const done = p.met
           const lost = !done && !p.reachable
-          const progress = done || !holding || activity !== 'quota' ? progressLabel(p) : 'Not yet'
+          const progress = progressLabel(p)
           const page = pageForActivity(activity)
-          // Quota's progress already says Achieved, so it skips the ", met".
-          const state = done ? (activity === 'quota' ? '' : ', met') : lost ? ', out of reach' : ''
+          // The results' progress already says Achieved or Met, so they
+          // skip the ", met".
+          const state = done ? (activity === 'quota' || activity === 'growth' ? '' : ', met') : lost ? ', out of reach' : ''
           return (
             <li key={activity}>
               <button
@@ -136,10 +110,10 @@ export function ChecklistPage({ stats, ctx, onGo, still, holdQuota }: Props) {
           </div>
         )}
         <svg
-          className={`checklist__stamp${qualified ? '' : ' is-waiting'}${stampLands ? ' is-landing' : ''}`}
+          className={`checklist__stamp${qualified ? '' : ' is-waiting'}`}
           viewBox="0 0 300 124"
           role={qualified ? 'img' : undefined}
-          aria-label={qualified ? `Qualified for President’s Club ${PROGRAM_YEAR}, ${stampDate(qualifiedOn(stats))}` : undefined}
+          aria-label={qualified ? `Qualified for President’s Club ${PROGRAM_YEAR}` : undefined}
           aria-hidden={qualified ? undefined : true}
         >
           <rect x={4} y={4} width={292} height={116} rx={6} className="checklist__stamp-heavy" />
@@ -151,7 +125,7 @@ export function ChecklistPage({ stats, ctx, onGo, still, holdQuota }: Props) {
             QUALIFIED
           </text>
           <text x={150} y={102} textAnchor="middle" className="checklist__stamp-small">
-            {qualified ? stampDate(qualifiedOn(stats)) : stampDate(ctx.today)}
+            {FISCAL_YEAR}
           </text>
         </svg>
       </div>

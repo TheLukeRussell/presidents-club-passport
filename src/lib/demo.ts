@@ -1,15 +1,17 @@
 // Demo-only logic: what the Record buttons stamp, who else gets the same
-// stamp, and which rep the demo opens as. Pure, so the tests can pin it down.
+// stamp, the year-end results, and which rep the demo opens as. Pure, so the
+// tests can pin it down.
 
 import { DEMO_EVENTS, HUB_COURSES, type Activity } from '../config'
-import type { StampRow } from '../data/types'
+import demoGrowthFile from '../data/demo-growth-targets.json'
+import type { GrowthRow, StampRow } from '../data/types'
 import { findRep, stampsOf, type Model, type Rep } from './model'
 import { unitFor } from './random'
 import { repStats, type Context } from './rules'
 
 // A moment that still has to play, as `${email}|${what}`: a stamp landing on
-// an activity's page, or 'qualified', the cover's celebration once the fifth
-// minimum is met.
+// an activity's page, a seal pressed on a result's page, or 'qualified', the
+// cover's celebration once the sixth minimum is met.
 export const landingKey = (email: string, what: Activity | 'qualified') => `${email}|${what}`
 
 // Trainings, fairs and Club Express happen in a room full of reps. A Hub
@@ -18,8 +20,10 @@ export const GROUP_EVENTS: readonly Activity[] = ['training', 'fair', 'club']
 
 // The stamp Record gives this rep for an activity, dated today, or null when
 // there's nothing to give: they already have today's, every Hub course is
-// done, or the gold seal is already in.
+// done, or the gold seal is already in. The growth target is never a stamp:
+// it comes in with the quota (see demoGrowth).
 export function demoStamp(model: Model, rep: Rep, activity: Activity, ctx: Context): StampRow | null {
+  if (activity === 'growth') return null
   const have = stampsOf(model, rep)
   let row: StampRow
   if (activity === 'hub') {
@@ -54,6 +58,15 @@ export function demoStamps(model: Model, activity: Activity, emails: readonly st
     .filter((rep): rep is Rep => Boolean(rep))
     .map((rep) => demoStamp(model, rep, activity, ctx))
     .filter((row): row is StampRow => row !== null)
+}
+
+// Made-up supplier growth-target results for the sample reps, from
+// src/data/demo-growth-targets.json. Record year-end results brings in the
+// rep's one along with the quota, dated the day it's recorded. A rep who
+// isn't in the file (a local export, say) is counted as met.
+const GROWTH_RESULTS = new Map(demoGrowthFile.growth_targets.map((row) => [row.rep_email, row.met]))
+export function demoGrowth(emails: readonly string[], date: string): GrowthRow[] {
+  return emails.map((email) => ({ rep_email: email, met: GROWTH_RESULTS.get(email) ?? true, date }))
 }
 
 // Open the demo as `preferred` (DEMO_REP in config) when they're in the data,

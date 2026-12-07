@@ -104,9 +104,9 @@
   white-space: nowrap;
 }
 
-/* Five marks, one per minimum: an outline until it's met, then filled Ink.
-   Quota's fills gold, like the seal on the passport, with an Ink edge: the
-   gold alone is only 2:1 on the white sheet. */
+/* Six marks, one per minimum: an outline until it's met, then filled Ink.
+   The two year-end results fill gold, like their seals on the passport,
+   with an Ink edge: the gold alone is only 2:1 on the white sheet. */
 .board__marks { display: inline-flex; gap: var(--space-2xs); vertical-align: middle; }
 .board__mark {
   width: 12px;
@@ -116,7 +116,7 @@
   flex-shrink: 0;
 }
 .board__mark.is-met { border-color: var(--color-ink); background: var(--color-ink); }
-.board__mark--quota.is-met { background: var(--color-foil); }
+.board__mark--quota.is-met, .board__mark--growth.is-met { background: var(--color-foil); }
 
 /* Rep, met and status carry the row. Team and stamps step back to Stone. */
 .board__team, .board__stamps { color: var(--color-board-muted); }
@@ -234,7 +234,7 @@
   .board__row {
     /* The marks and the right-hand column are fixed widths, so they line
        up from row to row whatever the name, team or status. */
-    --marks: calc(5 * 12px + 4 * var(--space-2xs));
+    --marks: calc(6 * 12px + 5 * var(--space-2xs));
     display: grid;
     align-items: center;
     gap: var(--space-2xs) var(--space-xs);
@@ -333,7 +333,7 @@
 /* Under 360 the marks shrink and names drop a size, so "19 stamps" keeps
    its line and a long name doesn't wrap. */
 @media (max-width: 22.49rem) {
-  .board__row { --marks: calc(5 * 9px + 4 * var(--space-3xs)); column-gap: var(--space-2xs); }
+  .board__row { --marks: calc(6 * 9px + 5 * var(--space-3xs)); column-gap: var(--space-2xs); }
   .board__row .board__marks { gap: var(--space-3xs); }
   .board__row .board__mark { width: 9px; height: 9px; }
   .board__rep { font-size: var(--text-sm); }
@@ -350,7 +350,7 @@
    an outline until met, then solid. */
 @media (forced-colors: active) {
   .board__mark { forced-color-adjust: none; border-color: CanvasText; background: Canvas; }
-  .board__mark.is-met, .board__mark--quota.is-met { border-color: CanvasText; background: CanvasText; }
+  .board__mark.is-met, .board__mark--quota.is-met, .board__mark--growth.is-met { border-color: CanvasText; background: CanvasText; }
   .board__none-seal { stroke: CanvasText; }
 }
 

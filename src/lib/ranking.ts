@@ -37,7 +37,7 @@ export interface StandingRow {
   rank: number
   tied: boolean // shares its rank with someone, anywhere on the full board
   change: Change
-  above: boolean // qualified: all five minimums met
+  above: boolean // qualified: all six minimums met
 }
 
 // "Change" means: rank now, versus rank the day before the last day anyone
@@ -107,7 +107,7 @@ export function figuresFor(rows: StandingRow[]): Figures {
 
 // Where the President's Club line falls in a sorted board: the index of the
 // first rep who hasn't qualified. Qualified reps always sort first, since
-// five met beats anything less.
+// six met beats anything less.
 export function lineIndex(rows: StandingRow[]): number {
   const index = rows.findIndex((row) => !row.above)
   return index === -1 ? rows.length : index

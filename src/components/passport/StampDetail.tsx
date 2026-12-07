@@ -1,20 +1,24 @@
-// Details for one stamp, opened by tapping it: what it was, when and where,
-// how many reps share it, and what it counts toward. A native <dialog>, so
-// focus, Escape and the backdrop come for free, and you never leave the page.
+// Details for one stamp, opened by tapping it: what kind it is, how it was
+// done, and what it counts toward. No event, supplier, date or place: the
+// passport only keeps counts. A native <dialog>, so focus, Escape and the
+// backdrop come for free, and you never leave the page.
 
 import { useEffect, useRef } from 'react'
 import { MINIMUMS, type Activity } from '../../config'
-import { firstName, longDate, plural } from '../../lib/format'
+import { firstName } from '../../lib/format'
 import { stampsOf, type Model, type Rep, type Stamp } from '../../lib/model'
 import './StampDetail.css'
 
+// The stamp that's open, and which one it is on its page, from 1.
+export interface OpenStamp {
+  stamp: Stamp
+  number: number
+}
+
 interface Props {
-  stamp: Stamp | null
+  open: OpenStamp | null
   model: Model
   rep: Rep
-  // How many reps share it, and the mention of Standings. Off in the live
-  // passport, which only has your own stamps and no Standings.
-  showReps: boolean
   onClose: () => void
 }
 
@@ -24,6 +28,7 @@ const KINDS: Record<Activity, string> = {
   hub: 'Hub course',
   club: 'Club Express',
   quota: 'Sales growth quota',
+  growth: 'Supplier growth target',
 }
 
 // What the minimum counts, for the status line.
@@ -33,35 +38,23 @@ const COUNTS: Record<Activity, string> = {
   hub: 'Hub courses',
   club: 'Club Express events',
   quota: 'quota',
-}
-
-const squash = (text: string) => text.toLowerCase().replace(/[^a-z0-9]/g, '')
-
-// Everyone shares a fair's or a training's stamp. Hub courses are done on
-// your own, on any day, so they match by course instead.
-function sharedBy(model: Model, stamp: Stamp): number {
-  const match =
-    stamp.activity === 'hub'
-      ? (s: Stamp) => s.activity === 'hub' && squash(s.event) === squash(stamp.event)
-      : (s: Stamp) => s.id === stamp.id
-  return new Set(model.stamps.filter(match).map((s) => s.email)).size
+  growth: 'growth target',
 }
 
 // A training with no format reads Virtual everywhere, since only an
 // in-person one counts toward the minimum.
-function formatAndPlace(stamp: Stamp): string {
+function format(stamp: Stamp): string {
   if (stamp.activity === 'hub') return 'Online, on the Hub'
   if (stamp.activity === 'training' && stamp.format !== 'in person') return 'Virtual'
-  return stamp.location ? `In person, ${stamp.location}` : 'In person'
+  return 'In person'
 }
 
 // One line on what this stamp counts toward. A virtual training still earns
 // a stamp, and anything past the minimum still adds to the total that
-// breaks ties on Standings (in the demo; the live passport has no
-// Standings, so there it's just their total).
-function statusOf(model: Model, rep: Rep, stamp: Stamp, standings: boolean): string {
+// breaks ties on Standings.
+function statusOf(model: Model, rep: Rep, stamp: Stamp): string {
   const { activity } = stamp
-  if (activity === 'quota') return 'Quota hit, so the last minimum is met.'
+  if (activity === 'quota') return 'Quota hit.'
   if (activity === 'training' && stamp.format !== 'in person') {
     return 'A virtual training earns a stamp, but the minimum counts in-person sessions only.'
   }
@@ -69,15 +62,16 @@ function statusOf(model: Model, rep: Rep, stamp: Stamp, standings: boolean): str
   const counted = stampsOf(model, rep).filter((s) => s.activity === activity && (activity !== 'training' || s.format === 'in person'))
   const place = counted.findIndex((s) => s.id === stamp.id)
   if (place >= min) {
-    return `An extra: ${firstName(rep.name)} already had the ${min} ${COUNTS[activity]}. ${standings ? 'It still adds to the stamp total on Standings.' : 'It still adds to the stamp total.'}`
+    return `An extra: ${firstName(rep.name)} already had the ${min} ${COUNTS[activity]}. It still adds to the stamp total on Standings.`
   }
   if (activity === 'training') return `In person, so it counts toward the ${min} in-person trainings.`
   if (activity === 'club') return 'Counts toward Club Express, which takes both events.'
   return `Counts toward the ${min} ${COUNTS[activity]}.`
 }
 
-export function StampDetail({ stamp, model, rep, showReps, onClose }: Props) {
+export function StampDetail({ open, model, rep, onClose }: Props) {
   const ref = useRef<HTMLDialogElement>(null)
+  const stamp = open?.stamp ?? null
 
   useEffect(() => {
     const dialog = ref.current
@@ -92,18 +86,8 @@ export function StampDetail({ stamp, model, rep, showReps, onClose }: Props) {
     if (!stamp && dialog.open) dialog.close()
   }, [stamp])
 
-  let title = ''
-  let lead = ''
-  let reps = ''
-  if (stamp) {
-    const named = stamp.activity === 'training' || stamp.activity === 'hub'
-    title = named ? stamp.supplier || stamp.event : stamp.event
-    lead = named && stamp.event !== title ? stamp.event : ''
-    const n = sharedBy(model, stamp)
-    if (stamp.activity === 'hub') reps = `Finished by ${plural(n, 'rep')}`
-    else if (stamp.activity === 'quota') reps = `Hit by ${plural(n, 'rep')}`
-    else reps = `${plural(n, 'rep')} ${n === 1 ? 'was' : 'were'} there`
-  }
+  // How many of this kind the rep has, so the slip can say "2 of 5".
+  const ofKind = stamp ? stampsOf(model, rep).filter((s) => s.activity === stamp.activity).length : 0
 
   return (
     <dialog
@@ -122,33 +106,23 @@ export function StampDetail({ stamp, model, rep, showReps, onClose }: Props) {
         <div className="slip__inner">
           <div className="slip__head">
             <h2 id="slip-title" className="slip__title" tabIndex={-1}>
-              {title}
+              {KINDS[stamp.activity]}
             </h2>
-            {lead && <p className="slip__lead">{lead}</p>}
+            <p className="slip__lead">
+              Stamp {open!.number} of {ofKind}
+            </p>
           </div>
           <dl className="slip__facts">
             <div>
-              <dt>What</dt>
-              <dd>{KINDS[stamp.activity]}</dd>
+              <dt>Format</dt>
+              <dd>{format(stamp)}</dd>
             </div>
             <div>
-              <dt>Date</dt>
-              <dd>{longDate(stamp.date)}</dd>
+              <dt>Passport</dt>
+              <dd>{rep.name}</dd>
             </div>
-            {stamp.activity !== 'quota' && (
-              <div>
-                <dt>Format</dt>
-                <dd>{formatAndPlace(stamp)}</dd>
-              </div>
-            )}
-            {showReps && (
-              <div>
-                <dt>Reps</dt>
-                <dd>{reps}</dd>
-              </div>
-            )}
           </dl>
-          <p className="slip__status">{statusOf(model, rep, stamp, showReps)}</p>
+          <p className="slip__status">{statusOf(model, rep, stamp)}</p>
           <form method="dialog" className="slip__actions">
             <button type="submit" className="btn">
               Close

@@ -1,10 +1,10 @@
 // The demo-only panel: switch who you're viewing as, record a stamp from
-// today's events, reset (with undo), and preview the loading, empty and
-// error states. None of this ships in the real version.
+// today's events or the year-end results, reset (with undo), and preview the
+// loading, empty and error states. None of this ships in the real version.
 
 import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
-import { ACTIVITIES, DEMO_EVENTS, TEAMS, type Activity } from '../../config'
+import { ACTIVITIES, TEAMS, type Activity } from '../../config'
 import { demoStamp, GROUP_EVENTS } from '../../lib/demo'
 import { firstName } from '../../lib/format'
 import type { Rep } from '../../lib/model'
@@ -18,22 +18,27 @@ interface Props {
   onClose: () => void
 }
 
+// The Record buttons. The supplier growth target has none of its own: it
+// comes in with the quota, as the year-end results.
+type Recordable = Exclude<Activity, 'growth'>
+const RECORDABLE = ACTIVITIES.filter((a): a is Recordable => a !== 'growth')
+
 // What each Record button says.
-const RECORD_LABELS: Record<Activity, string> = {
+const RECORD_LABELS: Record<Recordable, string> = {
   training: 'Supplier training',
   fair: 'Supplier fair',
   hub: 'Hub course',
   club: 'Club Express',
-  quota: 'Quota',
+  quota: 'Year-end results',
 }
 
 // What the help line says was just recorded.
-const RECORDED: Record<Activity, string> = {
+const RECORDED: Record<Recordable, string> = {
   training: 'today’s supplier training',
   fair: 'today’s supplier fair',
   hub: 'a Hub course',
-  club: DEMO_EVENTS.club.event,
-  quota: 'the quota',
+  club: 'today’s Club Express',
+  quota: 'the year-end results',
 }
 
 // Reps by team for View as, plus an Other group for anyone whose team in the
@@ -55,7 +60,7 @@ const PREVIEWS: { value: Preview; label: string }[] = [
 
 // The small line under a used-up button, and the sentence a screen reader
 // hears for it.
-function blockedWhy(activity: Activity, block: Exclude<RecordBlock, null>, name: string): { short: string; long: string } {
+function blockedWhy(activity: Recordable, block: Exclude<RecordBlock, null>, name: string): { short: string; long: string } {
   switch (block) {
     case 'recorded':
       return {
@@ -64,7 +69,7 @@ function blockedWhy(activity: Activity, block: Exclude<RecordBlock, null>, name:
       }
     case 'has-it':
       return activity === 'quota'
-        ? { short: 'Already sealed', long: `${name} already has the gold seal.` }
+        ? { short: 'Already in', long: `${name}’s year-end results are already in.` }
         : { short: 'Already stamped', long: `${name} already has today’s stamp.` }
     case 'nothing-left':
       return { short: 'Every course done', long: `${name} has done every Hub course already.` }
@@ -80,14 +85,14 @@ export function DemoPanel({ open, onClose }: Props) {
   const { pathname, search } = useLocation()
   // True from the click until the turn lands and the stamp actually gets recorded.
   const [turning, setTurning] = useState(false)
-  const [last, setLast] = useState<{ activity: Activity; name: string } | null>(null)
+  const [last, setLast] = useState<{ activity: Recordable; name: string } | null>(null)
   const resetRef = useRef<HTMLButtonElement>(null)
   const hadUndo = useRef(false)
   // On a passport, "the current rep" is the one whose passport is open,
   // which may not be the rep in the View as box.
   const passportId = /^\/passport\/([^/]+)/.exec(pathname)?.[1]
   const passportRep = (ready && passportId && ready.model.reps.find((rep) => rep.id === passportId)) || null
-  const recordRep = passportRep ?? ready?.viewAs
+  const recordRep = passportRep ?? ready?.viewAs ?? null
 
   useEffect(() => {
     if (!open) return
@@ -119,33 +124,29 @@ export function DemoPanel({ open, onClose }: Props) {
     if (pathname.startsWith('/passport')) navigate(`/passport/${repId}?page=2`)
   }
 
-  // What each button would stamp for this rep, for the line under its name.
-  const detailFor = (activity: Activity): string => {
+  // What each button would stamp, for the line under its name. No event or
+  // supplier names: the passport only counts, so the demo does too.
+  const detailFor = (activity: Recordable): string => {
     switch (activity) {
       case 'training':
-        return [DEMO_EVENTS.training.supplier, DEMO_EVENTS.training.format].filter(Boolean).join(', ')
+        return 'In person, today'
       case 'fair':
-        return DEMO_EVENTS.fair.event
-      case 'hub': {
-        const next = ready && recordRep ? demoStamp(ready.model, recordRep, 'hub', ready.ctx) : null
-        return next ? `${next.supplier} course` : 'On the Hub'
-      }
-      case 'club': {
-        const { event, location } = DEMO_EVENTS.club
-        const which = event.replace(/^Club Express\s*/i, '')
-        return which && location ? `${which}, ${location}` : event
-      }
+        return 'Today'
+      case 'hub':
+        return ready && recordRep && demoStamp(ready.model, recordRep, 'hub', ready.ctx) ? 'Online course' : 'On the Hub'
+      case 'club':
+        return 'Today'
       case 'quota':
-        return 'Gold seal'
+        return 'Quota and growth seals'
     }
   }
 
   // Record buttons stay focusable once they're used up (aria-disabled, not
   // disabled), so keyboard focus doesn't drop out of the panel. Clicks then
   // do nothing, and the line under the name says why.
-  const blockOf = (activity: Activity) => app.recordBlock(activity, passportRep?.id)
-  const recordOff = (activity: Activity) => turning || blockOf(activity) !== null
-  const onRecord = (activity: Activity) => {
+  const blockOf = (activity: Recordable) => app.recordBlock(activity, passportRep?.id)
+  const recordOff = (activity: Recordable) => turning || blockOf(activity) !== null
+  const onRecord = (activity: Recordable) => {
     if (!ready || recordOff(activity)) return
     const repId = passportRep?.id
     setLast({ activity, name: firstName(recordRep!.name) })
@@ -189,7 +190,7 @@ export function DemoPanel({ open, onClose }: Props) {
           <p className="demo__note">Only here for the demo, which runs on made-up sample data. The real passport won’t have this panel.</p>
         </div>
 
-        {ready && (
+        {ready?.viewAs && (
           <div className="field demo__viewas">
             <label htmlFor="view-as">View as</label>
             <select id="view-as" className="input" value={ready.viewAs.id} onChange={(e) => onViewAs(e.target.value)}>
@@ -212,7 +213,7 @@ export function DemoPanel({ open, onClose }: Props) {
               Record a stamp for {name}
             </p>
             <div className="demo__record-buttons" role="group" aria-labelledby="record-title">
-              {ACTIVITIES.map((activity) => {
+              {RECORDABLE.map((activity) => {
                 const block = blockOf(activity)
                 const why = block ? blockedWhy(activity, block, name) : null
                 return (
@@ -243,7 +244,7 @@ export function DemoPanel({ open, onClose }: Props) {
             <p className="demo__help" aria-live="polite">
               {last && app.recorded.has(last.activity)
                 ? `Recorded ${RECORDED[last.activity]} for ${last.name}${GROUP_EVENTS.includes(last.activity) ? ' and the others who were there' : ''}. Reset to run it again.`
-                : 'Each button stamps one of today’s events. A training, fair or Club Express stamps about two thirds of everyone else there too. Quota plays the gold seal.'}
+                : 'Each button stamps one of today’s events. A training, fair or Club Express stamps about two thirds of everyone else there too. Year-end results seal the quota and bring in the supplier growth target, met or not.'}
             </p>
           </div>
         )}

@@ -1,5 +1,6 @@
-// How the app's five activities (src/config.ts) line up with the six stamp
-// types in Supabase's activities table. The app keeps one "training" activity
+// How the app's activities (src/config.ts) line up with the six stamp types
+// in Supabase's activities table. The supplier growth target isn't one: it's
+// a met/not met result with a table of its own (growth_targets). The app keeps one "training" activity
 // and tells in-person from virtual by each stamp's format. The database makes
 // them two types instead, so a virtual training can never be counted toward
 // the in-person four by a query that forgets to check the format.
@@ -25,10 +26,16 @@ export type ActivityType = (typeof ACTIVITY_TYPES)[number]
 export const isActivityType = (value: unknown): value is ActivityType =>
   typeof value === 'string' && (ACTIVITY_TYPES as readonly string[]).includes(value)
 
+// The name analytics uses for an activity: its database type, or
+// growth_target for the supplier growth target, which has a table of its own.
+export function analyticsType(activity: Activity, format: TrainingFormat | ''): string {
+  return activity === 'growth' ? 'growth_target' : activityTypeOf(activity, format)
+}
+
 // The database type for a stamp the app knows. A training with no format is
 // virtual, the same rule the sheet parser uses: it can't count toward the
 // in-person four, so it shouldn't be stored as in person either.
-export function activityTypeOf(activity: Activity, format: TrainingFormat | ''): ActivityType {
+export function activityTypeOf(activity: Exclude<Activity, 'growth'>, format: TrainingFormat | ''): ActivityType {
   switch (activity) {
     case 'training':
       return format === 'in person' ? 'in_person_training' : 'virtual_training'
@@ -45,7 +52,8 @@ export function activityTypeOf(activity: Activity, format: TrainingFormat | ''):
 
 // And back: what the passport needs to draw a stamp of this type. Fairs and
 // Club Express happen in a room, Hub courses and the quota have no format.
-export function activityOf(type: ActivityType): { activity: Activity; format: TrainingFormat | '' } {
+// The growth target is never a stamp, so no type maps to it.
+export function activityOf(type: ActivityType): { activity: Exclude<Activity, 'growth'>; format: TrainingFormat | '' } {
   switch (type) {
     case 'in_person_training':
       return { activity: 'training', format: 'in person' }
@@ -89,6 +97,7 @@ const squash = (text: string) => text.toLowerCase().replace(/[^a-z0-9]/g, '')
 // is stored under that session's own name and day so the two sessions stay
 // two rows. Returns the reason as a string when the stamp can't be placed.
 export function activityFor(row: StampRow): ActivityRow | string {
+  if (row.activity === 'growth') return 'a supplier growth target is a result, not a stamp'
   const type = activityTypeOf(row.activity, row.format)
   const blank = (text: string) => (text.trim() === '' ? null : text.trim())
   if (type === 'club_express') {

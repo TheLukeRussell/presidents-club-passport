@@ -3,8 +3,9 @@
 
 import { describe, expect, it } from 'vitest'
 import { DEMO_TODAY, FISCAL_YEAR, HUB_COURSES } from '../config'
-import { demoStamp, demoStamps, GROUP_EVENTS, pickAttendees, pickDefaultRep } from './demo'
-import { buildModel, withStamps } from './model'
+import demoGrowthFile from '../data/demo-growth-targets.json'
+import { demoGrowth, demoStamp, demoStamps, GROUP_EVENTS, pickAttendees, pickDefaultRep } from './demo'
+import { buildModel, growthOf, withGrowth, withStamps } from './model'
 import { emailOf, modelOf, repOf, stampRow, TODAY } from './test-helpers'
 
 const ALL_HUB = `${HUB_COURSES.length} hub`
@@ -160,5 +161,38 @@ describe('pickDefaultRep', () => {
   it('falls back to the first rep when nobody can qualify, and to nobody with no reps', () => {
     expect(pickDefaultRep(modelOf({ Zed: '', Abe: '1 fair' }), TODAY)?.name).toBe('Abe')
     expect(pickDefaultRep(buildModel({ reps: [], stamps: [] }), TODAY)).toBeUndefined()
+  })
+})
+
+describe('demoGrowth', () => {
+  it('reads each rep’s made-up result from the file, dated the day it’s recorded', () => {
+    const [met, missed] = [true, false].map((value) => demoGrowthFile.growth_targets.find((row) => row.met === value)!.rep_email)
+    expect(demoGrowth([met, missed], DEMO_TODAY)).toEqual([
+      { rep_email: met, met: true, date: DEMO_TODAY },
+      { rep_email: missed, met: false, date: DEMO_TODAY },
+    ])
+  })
+  it('counts a rep who isn’t in the file as met', () => {
+    expect(demoGrowth(['nobody@example.com'], DEMO_TODAY)).toEqual([{ rep_email: 'nobody@example.com', met: true, date: DEMO_TODAY }])
+  })
+  it('has the demo rep meeting it, and only example.com reps in the file', () => {
+    expect(demoGrowthFile.growth_targets.find((row) => row.rep_email === 'hannah.kowalski@example.com')?.met).toBe(true)
+    expect(demoGrowthFile.growth_targets.every((row) => row.rep_email.endsWith('@example.com'))).toBe(true)
+  })
+})
+
+describe('withGrowth', () => {
+  it('brings results in, the latest one for a rep winning, and leaves out ones from after today', () => {
+    const model = modelOf({ Ana: '1 fair', Ben: '1 fair' })
+    const ana = repOf(model, 'Ana')
+    expect(growthOf(model, ana)).toBeNull()
+    const after = withGrowth(model, [
+      { rep_email: emailOf('Ana'), met: false, date: '2027-06-17' },
+      { rep_email: emailOf('Ana'), met: true, date: '2027-06-17' },
+    ])
+    expect(growthOf(after, ana)).toBe(true)
+    expect(growthOf(after, ana, '2027-06-16')).toBeNull()
+    expect(growthOf(after, repOf(after, 'Ben'))).toBeNull()
+    expect(withGrowth(model, [])).toBe(model)
   })
 })

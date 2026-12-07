@@ -7,9 +7,9 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { ACTIVITIES, CLUB_EXPRESS, DEMO_REP, DEMO_SEED, DEMO_SHARE, DEMO_TODAY, EXPIRY_DATE, HUB_COURSES, ISSUE_DATE, SLOTS, SUPPLIERS, TEAMS, type Activity } from '../config'
-import { demoStamps, pickAttendees, pickDefaultRep } from './demo'
+import { demoGrowth, demoStamps, pickAttendees, pickDefaultRep } from './demo'
 import { lineMessage } from './messages'
-import { buildModel, findRep, stampsOf, withStamps, type Model, type Rep } from './model'
+import { buildModel, findRep, growthOf, stampsOf, withGrowth, withStamps, type Model, type Rep } from './model'
 import { changeFor, figuresFor, lineIndex, standings } from './ranking'
 import { repStats, type Context } from './rules'
 import { cleanData } from './sheet'
@@ -25,14 +25,19 @@ const hannah = findRep(model, DEMO_REP)!
 
 // The demo panel's Record buttons, pressed in this order on `rep`'s passport.
 // This mirrors AppState: it remembers who each recording went to, and
-// rebuilds the model from the sheet with every recording on top.
-function record(rep: Rep, activities: readonly Activity[]) {
-  const recorded: Partial<Record<Activity, string[]>> = {}
+// rebuilds the model from the sheet with every recording on top. Year-end
+// results (the quota button) bring in the growth result too.
+type Recordable = Exclude<Activity, 'growth'>
+const RECORDABLE = ACTIVITIES.filter((a): a is Recordable => a !== 'growth')
+function record(rep: Rep, activities: readonly Recordable[]) {
+  const recorded: Partial<Record<Recordable, string[]>> = {}
   const rebuild = () => {
     let next: Model = model
-    for (const a of ACTIVITIES) {
+    for (const a of RECORDABLE) {
       const emails = recorded[a]
-      if (emails) next = withStamps(next, demoStamps(model, a, emails, ctx))
+      if (!emails) continue
+      next = withStamps(next, demoStamps(model, a, emails, ctx))
+      if (a === 'quota') next = withGrowth(next, demoGrowth(emails, ctx.today))
     }
     return next
   }
@@ -109,7 +114,7 @@ describe('sample data', () => {
     expect(out.map((r) => r.rep.name).sort()).toEqual(['Chloe Whitaker', 'Clara Dubois', 'Cole Ashby', 'Jonah Becker', 'Nadia Kerr', 'Yuki Tanaka'])
     for (const row of out) {
       expect(row.stats.outOfReach, row.rep.name).toEqual(['club'])
-      expect(lineMessage(row.stats, ctx).sub).toBe('Club Express takes both events, and Club Express Fall has passed.')
+      expect(lineMessage(row.stats, ctx).sub).toBe('Club Express takes both events, and one has passed.')
     }
   })
 
@@ -130,7 +135,7 @@ describe('Hannah, the demo rep', () => {
     expect(row.rep.team).toBe('Communications')
   })
 
-  it('has 0 of 5 met from six stamps: 3 in person, 1 fair, 1 Hub course and Club Express Fall', () => {
+  it('has 0 of 6 met from six stamps: 3 in person, 1 fair, 1 Hub course and Club Express Fall', () => {
     expect(row.stats).toMatchObject({ met: 0, total: 6, activitiesDone: false, qualified: false, outOfReach: [] })
     const count = (a: Activity) => row.stats.progress[a].stamps.length
     expect(ACTIVITIES.map((a) => [a, count(a)])).toEqual([
@@ -139,16 +144,18 @@ describe('Hannah, the demo rep', () => {
       ['hub', 1],
       ['club', 1],
       ['quota', 0],
+      ['growth', 0],
     ])
+    expect(row.stats.progress.growth).toMatchObject({ met: false, reachable: true })
     expect(row.stats.progress.training.counted).toBe(3)
     expect(row.stats.progress.club.stamps[0].event).toBe(CLUB_EXPRESS[0].title)
     expect(row.status).toBe('to-go')
   })
 
-  it('reads “Five to go” with every Record button still to use', () => {
+  it('reads “Six to go” with every Record button still to use, and names no event', () => {
     expect(lineMessage(row.stats, ctx)).toEqual({
-      head: 'Five to go',
-      sub: '1 more in-person training, 1 more fair, 1 more Hub course and Club Express Spring. Quota results land June 30.',
+      head: 'Six to go',
+      sub: '1 more in-person training, 1 more fair, 1 more Hub course and 1 more Club Express event. Quota and supplier growth results land June 30.',
     })
   })
 
@@ -189,25 +196,36 @@ describe('Record', () => {
     expect(stats.progress.quota.met).toBe(true)
   })
 
-  it('moves Hannah up a little more with each button, and makes her qualified and first with all five', () => {
-    const steps = ACTIVITIES.map((_, i) => rowOf(record(hannah, ACTIVITIES.slice(0, i + 1)).board, 'Hannah Kowalski'))
+  it('brings in Hannah’s growth target with her year-end results, dated today so the day before has none', () => {
+    expect(growthOf(model, hannah)).toBeNull()
+    const after = record(hannah, ['quota'])
+    expect(growthOf(after.model, hannah)).toBe(true)
+    expect(growthOf(after.model, hannah, '2027-06-16')).toBeNull()
+    const stats = rowOf(after.board, 'Hannah Kowalski').stats
+    expect(stats.progress.growth).toMatchObject({ met: true, counted: 1 })
+  })
+
+  it('moves Hannah up a little more with each button, and makes her qualified and first with year-end results', () => {
+    const steps = RECORDABLE.map((_, i) => rowOf(record(hannah, RECORDABLE.slice(0, i + 1)).board, 'Hannah Kowalski'))
+    // Year-end results bring in the quota and her growth target together:
+    // two minimums and two stamps in one press.
     expect(steps.map((r) => [r.stats.met, r.stats.total, r.status])).toEqual([
       [1, 7, 'to-go'],
       [2, 8, 'to-go'],
       [3, 9, 'to-go'],
       [4, 10, 'on-track'],
-      [5, 11, 'qualified'],
+      [6, 12, 'qualified'],
     ])
     expect(steps.map((r) => r.rank)).toEqual([50, 45, 27, 21, 1])
     expect(steps.at(-1)).toMatchObject({ rank: 1, tied: false, above: true, change: { kind: 'up', places: 52 } })
-    const all = record(hannah, ACTIVITIES)
+    const all = record(hannah, RECORDABLE)
     expect(figuresFor(all.board)).toMatchObject({ qualified: 1, activitiesDone: 21 })
     expect(lineIndex(all.board)).toBe(1)
     expect(lineMessage(steps.at(-1)!.stats, ctx).head).toBe('Qualified for President’s Club')
   })
 
   it('never stamps anyone who hadn’t started by today', () => {
-    const after = record(hannah, ACTIVITIES)
+    const after = record(hannah, RECORDABLE)
     const late = new Set(model.reps.filter((r) => r.start > DEMO_TODAY).map((r) => r.email))
     for (const emails of Object.values(after.recorded)) expect(emails!.filter((e) => late.has(e))).toEqual([])
   })
@@ -220,7 +238,7 @@ describe('Record', () => {
   })
 
   it('leaves the rest of the year’s history alone', () => {
-    const after = record(hannah, ACTIVITIES)
+    const after = record(hannah, RECORDABLE)
     expect(after.model.stamps.filter((s) => s.date < DEMO_TODAY)).toEqual(model.stamps)
     for (const rep of model.reps) {
       const before = repStats(model, rep, ctx)

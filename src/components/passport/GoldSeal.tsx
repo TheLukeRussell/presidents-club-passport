@@ -1,8 +1,9 @@
-// The two gold seals. The quota seal is scalloped with a star in the middle:
-// small on the inside cover and the data page, big on the seal page. The
-// President's Club seal goes on the front cover once all five minimums are
-// met, so it looks different on purpose: a sunburst edge, and a laurel
-// wreath round a globe, because the trip is the point. Before either is
+// The gold seals. The two year-end seals are scalloped: the quota's has a
+// star in the middle and the supplier growth target's an arrow climbing.
+// They're small on the inside cover and the data page, big on their seal
+// pages. The President's Club seal goes on the front cover once all six
+// minimums are met, so it looks different on purpose: a sunburst edge, and
+// a laurel wreath round a globe, because the trip is the point. Before either is
 // earned it's a blind ring pressed where it will go: no colour, just a dent.
 // The gold is a stencil filled with the cover's foil ramp, the same trick as
 // the logo on the back cover, so it glints with the rest of the foil when
@@ -19,6 +20,7 @@ const JOIN = 90 // where two scallops meet, in a 200 wide box centred on 0
 // Each seal's lettering: one line over the top, one along the bottom.
 const TOP = 'PRESIDENT’S CLUB'
 const QUOTA_BOTTOM = `QUOTA ACHIEVED · ${FISCAL_YEAR}`
+const GROWTH_BOTTOM = `GROWTH TARGET MET · ${FISCAL_YEAR}`
 const CLUB_BOTTOM = `QUALIFIED · ${FISCAL_YEAR}`
 const RAYS = 40 // points on the President's Club seal's sunburst edge
 
@@ -72,6 +74,13 @@ function star(outer: number, inner: number): string {
   return `${d}Z`
 }
 
+// An arrow pointing up, for the growth target: a head and a shaft.
+function arrow(size: number): string {
+  const head = size * 0.62
+  const shaft = size * 0.26
+  return `M0 ${-size}L${head} ${-size + head}H${shaft}V${size}H${-shaft}V${-size + head}H${-head}Z`
+}
+
 const svg = (body: string) =>
   `<svg xmlns='http://www.w3.org/2000/svg' xmlns:xlink='http://www.w3.org/1999/xlink' viewBox='-100 -100 200 200'>${body}</svg>`
 const uri = (text: string) => `url("data:image/svg+xml,${encodeURIComponent(text)}")`
@@ -82,15 +91,20 @@ const SHAPE = uri(svg(`<path d='${edge()}'/>`))
 // The engraving, printed in darker gold over the foil. The big seal gets the
 // lettering on a circle; on the small one it would only be grain, so it gets
 // a beaded ring in its place.
-function engraving(lettered: boolean): string {
+function engraving(kind: 'quota' | 'growth', lettered: boolean): string {
   const rings = lettered
     ? `<g fill='none' stroke='black'><circle r='85' stroke-width='1.5'/><circle r='79' stroke-width='1.25'/><circle r='56' stroke-width='1.25'/><circle r='50' stroke-width='0.75'/></g>`
     : `<g fill='none' stroke='black'><circle r='83' stroke-width='4'/><circle r='68' stroke-width='9' stroke-dasharray='3 4.1'/><circle r='53' stroke-width='4'/></g>`
-  // The lettering sits in the band between the rings at 56 and 79.
-  const words = lettered ? lettering(TOP, QUOTA_BOTTOM, 63, 12.5) : ''
-  return uri(svg(`${rings}${words}<path d='${star(lettered ? 34 : 38, lettered ? 13.5 : 15.5)}'/>`))
+  // The lettering sits in the band between the rings at 56 and 79. The
+  // growth line is longer, so it's set a touch smaller.
+  const words = lettered ? (kind === 'quota' ? lettering(TOP, QUOTA_BOTTOM, 63, 12.5) : lettering(TOP, GROWTH_BOTTOM, 63, 11)) : ''
+  const middle = kind === 'quota' ? star(lettered ? 34 : 38, lettered ? 13.5 : 15.5) : arrow(lettered ? 30 : 34)
+  return uri(svg(`${rings}${words}<path d='${middle}'/>`))
 }
-const ENGRAVING = { small: engraving(false), large: engraving(true) }
+const ENGRAVING = {
+  quota: { small: engraving('quota', false), large: engraving('quota', true) },
+  growth: { small: engraving('growth', false), large: engraving('growth', true) },
+}
 
 // Laurel leaves up both sides of a circle, tips leaning toward the top,
 // with a gap at the top and the bottom like a real wreath.
@@ -123,9 +137,9 @@ const CLUB_ENGRAVING = uri(
 
 interface Props {
   size: 'small' | 'large'
-  // Which seal: the quota's (the default) or the President's Club seal for
-  // the front cover. The cover sets its own size.
-  kind?: 'quota' | 'club'
+  // Which seal: the quota's (the default), the supplier growth target's, or
+  // the President's Club seal for the front cover. The cover sets its own size.
+  kind?: 'quota' | 'growth' | 'club'
   // Not pressed yet: the blind ring that marks where it goes.
   blind?: boolean
   // Names the seal for screen readers. Without one it's decoration.
@@ -143,7 +157,7 @@ export function GoldSeal({ size, kind = 'quota', blind = false, label, className
     )
   }
   const look = (
-    kind === 'club' ? { '--seal-shape': CLUB_SHAPE, '--seal-engraving': CLUB_ENGRAVING } : { '--seal-shape': SHAPE, '--seal-engraving': ENGRAVING[size] }
+    kind === 'club' ? { '--seal-shape': CLUB_SHAPE, '--seal-engraving': CLUB_ENGRAVING } : { '--seal-shape': SHAPE, '--seal-engraving': ENGRAVING[kind][size] }
   ) as CSSProperties
   return (
     <span className={name} style={look} {...(label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true })}>

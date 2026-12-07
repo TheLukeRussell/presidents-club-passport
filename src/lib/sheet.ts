@@ -64,7 +64,10 @@ export function columnClashes(header: readonly unknown[]): string[] {
 }
 
 // Activity names as people write them. Checked in order, first match wins.
+// "Supplier growth target" is the growth target; any other growth, like
+// "Sales growth", is the quota.
 const ACTIVITY_WORDS: [Activity, RegExp][] = [
+  ['growth', /growth[\s_-]*target|supplier[\s_-]*growth/],
   ['quota', /quota|growth/],
   ['club', /club|express/],
   ['hub', /hub/],
@@ -74,7 +77,9 @@ const ACTIVITY_WORDS: [Activity, RegExp][] = [
 
 export function parseActivity(value: unknown): Activity | null {
   const text = String(value ?? '').trim().toLowerCase()
-  if ((ACTIVITIES as readonly string[]).includes(text)) return text as Activity
+  // A bare "growth" has always meant the quota on the sheet, so only the
+  // other app names are taken as they are.
+  if (text !== 'growth' && (ACTIVITIES as readonly string[]).includes(text)) return text as Activity
   return ACTIVITY_WORDS.find(([, words]) => words.test(text))?.[0] ?? null
 }
 
@@ -138,6 +143,8 @@ export function toStampRow(raw: Record<string, unknown>): StampRow | string {
   if (!rep_email.includes('@')) return 'no email'
   const activity = parseActivity(raw.activity)
   if (!activity) return `no activity it knows (“${text(raw.activity)}”)`
+  // A result from an outside report, not a stamp for something attended.
+  if (activity === 'growth') return 'a supplier growth target isn’t a stamp: it comes in as a met/not met result (see the attendance importer)'
   const date = parseDate(raw.date)
   if (!date) return `no date it can read (“${text(raw.date)}”)`
   // Fairs and Club Express happen in a room. Trainings say which they were,

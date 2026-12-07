@@ -1,5 +1,6 @@
 // The demo, start to finish: open the passport, turn every page, stamp all
-// five minimums, check the standings moved, filter, then reset.
+// four activities, bring in the year-end results for the last two of the six
+// minimums, check the standings moved, filter, then reset.
 
 import { readFileSync } from 'node:fs'
 import { expect, test, type Locator, type Page } from '@playwright/test'
@@ -14,6 +15,9 @@ const prev = (page: Page) => page.getByRole('button', { name: 'Previous page' })
 const shown = (page: Page) => page.locator('.book__slot')
 // One page that's showing, by its name: "Supplier fairs", "Quota seal".
 const sheet = (page: Page, name: string) => shown(page).getByRole('region', { name, exact: true })
+// The passport never names an event, a supplier, a place or a date.
+const MONTHS = /\b(January|February|March|April|May|June|July|August|September|October|November|December|JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)\b/
+const PLACES = /Greenville|Atlanta|Dallas|Zebra|Pioneer|Brady|workshop|Summer Supplier Fair|Club Express (Fall|Spring)/
 // Where the rep stands, on the data page. Only the box that's showing: the
 // room kept for the qualified message is hidden from everyone.
 const standing = (page: Page) => sheet(page, 'Data page').getByRole('status')
@@ -75,42 +79,43 @@ const seeAllBesideScore = (step: Locator) =>
   })
 
 // What each Record button stamps on Hannah's passport, in the order the
-// demo presses them, and what the page says once it lands.
+// demo presses them, and what the page says once it lands. No event names
+// or dates: a stamp is its kind and its number.
 const HANNAH = [
   {
     button: 'Supplier training',
-    detail: 'Pioneer, in person',
+    detail: 'In person, today',
     page: 3,
     sheet: 'Supplier trainings',
-    stamp: 'Pioneer solutions workshop, June 17, 2027, in person. Show details',
-    endorse: 'Stamped 17 JUN 2027. In person 4 of 4, done. 1 of 5 met.',
+    stamp: 'Supplier trainings, stamp 4, in person. Show details',
+    endorse: 'Stamped. In person 4 of 4, done. 1 of 6 met.',
     why: 'Already recorded today. Reset the demo to run it again.',
   },
   {
     button: 'Supplier fair',
-    detail: 'Summer Supplier Fair',
+    detail: 'Today',
     page: 4,
     sheet: 'Supplier fairs',
-    stamp: 'Summer Supplier Fair, June 17, 2027, Greenville. Show details',
-    endorse: 'Stamped 17 JUN 2027. Fairs 2 of 2, done. 2 of 5 met.',
+    stamp: 'Supplier fairs, stamp 2, in person. Show details',
+    endorse: 'Stamped. Fairs 2 of 2, done. 2 of 6 met.',
     why: 'Already recorded today. Reset the demo to run it again.',
   },
   {
     button: 'Hub course',
-    detail: 'Zebra course',
+    detail: 'Online course',
     page: 5,
     sheet: 'Hub training',
-    stamp: 'Zebra Hub course, Mobile computing essentials, June 17, 2027, online. Show details',
-    endorse: 'Stamped 17 JUN 2027. Hub 2 of 2, done. 3 of 5 met.',
+    stamp: 'Hub training, stamp 2, online course. Show details',
+    endorse: 'Stamped. Hub 2 of 2, done. 3 of 6 met.',
     why: 'Already recorded for Hannah. Reset the demo to run it again.',
   },
   {
     button: 'Club Express',
-    detail: 'Spring, Greenville',
+    detail: 'Today',
     page: 6,
     sheet: 'Club Express',
-    stamp: 'Club Express Spring, June 17, 2027, Greenville. Show details',
-    endorse: 'Stamped 17 JUN 2027. Club Express 2 of 2, done. All four activities done.',
+    stamp: 'Club Express, stamp 2, in person. Show details',
+    endorse: 'Stamped. Club Express 2 of 2, done. All four activities done.',
     why: 'Already recorded today. Reset the demo to run it again.',
   },
 ] as const
@@ -121,28 +126,29 @@ const RECORDS = [
   ['Supplier fair', 4],
   ['Hub course', 5],
   ['Club Express', 6],
-  ['Quota', 8],
+  ['Year-end results', 9],
 ] as const
 
 test('the demo flow works end to end', async ({ page }, info) => {
-  // Five stamp moments and a lot of page turns.
+  // Five stamp moments, two seals and a lot of page turns.
   test.slow()
   const phone = info.project.name.startsWith('phone')
 
   // Opens on the default rep's cover, with a blind ring where the
-  // President's Club seal goes once all five are met.
+  // President's Club seal goes once all six are met.
   await page.goto('./')
   await expect(page).toHaveURL(/#\/passport\/hannah-kowalski$/)
   await expect(where(page)).toHaveText('Cover')
   await expect(shown(page).locator('.cover')).not.toHaveClass(/is-sealed/)
   await expect(shown(page).locator('.cover__seal')).toHaveClass(/gold-seal--blind/)
   await page.getByRole('button', { name: 'Open passport' }).click()
-  await expect(standing(page).locator('.data__line-head')).toHaveText('Five to go')
+  await expect(standing(page).locator('.data__line-head')).toHaveText('Six to go')
   await expect(standing(page).locator('.data__line-sub')).toHaveText(
-    '1 more in-person training, 1 more fair, 1 more Hub course and Club Express Spring. Quota results land June 30.',
+    '1 more in-person training, 1 more fair, 1 more Hub course and 1 more Club Express event. Quota and supplier growth results land June 30.',
   )
   await expect(shown(page).locator('.data__stat').filter({ hasText: 'Rank' })).toContainText('53rd of 60, tied')
-  await expect(shown(page).locator('.data__stat').filter({ hasText: 'Minimums met' })).toContainText('0 of 5')
+  await expect(shown(page).locator('.data__stat').filter({ hasText: 'Minimums met' })).toContainText('0 of 6')
+  await expect(shown(page).locator('.data__quota .data__quota-head')).toHaveText('Results due')
 
   // Turn every page forward to the back cover, then all the way back to the front.
   const seen = new Set<string>()
@@ -163,19 +169,23 @@ test('the demo flow works end to end', async ({ page }, info) => {
     expect(seen).toEqual(
       new Set([
         'Cover',
-        'Inside cover, page 1 of 8',
-        'Data page, page 2 of 8',
-        'Supplier trainings, page 3 of 8',
-        'Supplier fairs, page 4 of 8',
-        'Hub training, page 5 of 8',
-        'Club Express, page 6 of 8',
-        'President’s Club checklist, page 7 of 8',
-        'Quota seal, page 8 of 8',
+        'Inside cover, page 1 of 10',
+        'Data page, page 2 of 10',
+        'Supplier trainings, page 3 of 10',
+        'Supplier fairs, page 4 of 10',
+        'Hub training, page 5 of 10',
+        'Club Express, page 6 of 10',
+        'Sponsoring suppliers, page 7 of 10',
+        'Checklist, page 8 of 10',
+        'Quota seal, page 9 of 10',
+        'Growth target seal, page 10 of 10',
         'Back cover',
       ]),
     )
   } else {
-    expect(seen).toEqual(new Set(['Cover', 'Pages 1 and 2 of 8', 'Pages 3 and 4 of 8', 'Pages 5 and 6 of 8', 'Pages 7 and 8 of 8', 'Back cover']))
+    expect(seen).toEqual(
+      new Set(['Cover', 'Pages 1 and 2 of 10', 'Pages 3 and 4 of 10', 'Pages 5 and 6 of 10', 'Pages 7 and 8 of 10', 'Pages 9 and 10 of 10', 'Back cover']),
+    )
   }
 
   // Keys turn pages too, and on a phone so does a swipe. From the cover,
@@ -183,7 +193,7 @@ test('the demo flow works end to end', async ({ page }, info) => {
   await page.keyboard.press('ArrowRight')
   await expect(page).toHaveURL(phone ? /page=1/ : /page=2/)
   // The URL changes a render ahead of the book, so wait for the label too.
-  await expect(where(page)).toHaveText(phone ? 'Inside cover, page 1 of 8' : 'Pages 1 and 2 of 8')
+  await expect(where(page)).toHaveText(phone ? 'Inside cover, page 1 of 10' : 'Pages 1 and 2 of 10')
   if (phone) {
     const stage = page.locator('.passport__stage')
     const box = (await stage.boundingBox())!
@@ -191,11 +201,12 @@ test('the demo flow works end to end', async ({ page }, info) => {
     await stage.dispatchEvent('pointerdown', { pointerType: 'touch', pointerId: 7, clientX: box.x + 300, clientY: y, isPrimary: true })
     await stage.dispatchEvent('pointerup', { pointerType: 'touch', pointerId: 7, clientX: box.x + 60, clientY: y + 10, isPrimary: true })
     await expect(page).toHaveURL(/page=2/)
-    await expect(standing(page).locator('.data__line-head')).toHaveText('Five to go')
+    await expect(standing(page).locator('.data__line-head')).toHaveText('Six to go')
   }
 
-  // Tap a stamp to see what it was without leaving the page. A slot still
-  // to fill is a dashed outline with no event or date on it.
+  // Tap a stamp to see what kind it is and what it counts toward, without
+  // leaving the page. A slot still to fill is a dashed outline. Nothing on
+  // the page or the slip names the event, supplier, place or date.
   await page.goto('./#/passport/hannah-kowalski?page=3')
   const trainings = sheet(page, 'Supplier trainings')
   const count = trainings.locator('.activity__count:not(.activity__count--reserve)')
@@ -204,45 +215,52 @@ test('the demo flow works end to end', async ({ page }, info) => {
   await expect(count).not.toContainText('Minimum met')
   await expect(trainings.locator('.slot--stamped[data-stamp]')).toHaveCount(3)
   await expect(trainings.locator('.slot--empty')).toHaveText('Still needed')
-  await page.getByRole('button', { name: 'Zebra solutions workshop, September 23, 2026, in person. Show details' }).click()
+  expect(await trainings.innerText()).not.toMatch(MONTHS)
+  expect(await trainings.innerText()).not.toMatch(PLACES)
+  await page.getByRole('button', { name: 'Supplier trainings, stamp 3, in person. Show details' }).click()
   const slip = page.getByRole('dialog')
-  await expect(slip.getByRole('heading', { name: 'Zebra' })).toBeVisible()
-  await expect(slip).toContainText('Supplier training')
-  await expect(slip).toContainText('In person, Greenville')
+  await expect(slip.getByRole('heading', { name: 'Supplier training' })).toBeVisible()
+  await expect(slip).toContainText('Stamp 3 of 3')
+  await expect(slip).toContainText('In person')
+  await expect(slip).toContainText('Hannah Kowalski')
   await expect(slip.getByText('In person, so it counts toward the 4 in-person trainings.')).toBeVisible()
+  expect(await slip.innerText()).not.toMatch(MONTHS)
+  expect(await slip.innerText()).not.toMatch(PLACES)
   await slip.getByRole('button', { name: 'Close' }).click()
   await expect(slip).toBeHidden()
 
-  // A full page keeps the rest in its Also attended list. A virtual
-  // training earns a stamp but doesn't count, and one past the minimum is
-  // an extra that still adds to the total.
+  // A full page counts the rest as Also attended: a number, not a list. A
+  // virtual training earns a stamp but doesn't count toward the minimum.
   await page.goto('./#/passport/jordan-hale?page=3')
   const jordans = sheet(page, 'Supplier trainings')
   await expect(jordans.locator('.slot--stamped[data-stamp]')).toHaveCount(4)
   await expect(jordans.locator('.slot--empty')).toHaveCount(0)
   await expect(jordans.locator('.activity__summary')).toHaveText('Also attended 7')
-  await expect(jordans.locator('.extra[data-stamp]').first()).toBeHidden()
-  await jordans.locator('.activity__summary').click()
-  await expect(jordans.locator('.extra[data-stamp]')).toHaveCount(7)
-  await jordans.getByRole('button', { name: /^HP Poly partner training, December 9, 2026, virtual\./ }).click()
+  await expect(jordans.getByRole('button')).toHaveCount(4)
+  await jordans.getByRole('button', { name: 'Supplier trainings, stamp 2, virtual. Show details' }).click()
+  await expect(slip).toContainText('Stamp 2 of 11')
   await expect(slip.getByText('A virtual training earns a stamp, but the minimum counts in-person sessions only.')).toBeVisible()
-  await page.keyboard.press('Escape')
-  await jordans.getByRole('button', { name: /^Brady solutions workshop, May 19, 2027, in person\./ }).click()
-  await expect(slip.getByText('An extra: Jordan already had the 4 in-person trainings. It still adds to the stamp total on Standings.')).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(slip).toBeHidden()
 
   // The checklist has a row for each minimum, and each row turns to its page.
-  await page.goto('./#/passport/hannah-kowalski?page=7')
+  await page.goto('./#/passport/hannah-kowalski?page=8')
   const checklist = sheet(page, 'President’s Club checklist')
-  await expect(checklist.locator('.checklist__count')).toHaveText('0 of 5 met')
+  await expect(checklist.locator('.checklist__count')).toHaveText('0 of 6 met')
+  await expect(checklist.getByRole('button', { name: 'Supplier growth target: Not yet. Go to page 10' })).toBeVisible()
   await expect(checklist.getByRole('img', { name: /^Qualified/ })).toHaveCount(0)
   await checklist.getByRole('button', { name: 'Supplier fairs: 1 of 2. Go to page 4' }).click()
   await expect(page).toHaveURL(phone ? /page=4$/ : /page=3$/)
   await still(page)
   await expect(sheet(page, 'Supplier fairs')).toBeVisible()
 
-  // Record all five from the passport. Each button turns the book to its
+  // The sponsors page, after the activities: each tier, each supplier.
+  await page.goto('./#/passport/hannah-kowalski?page=7')
+  const sponsors = sheet(page, 'Sponsoring suppliers')
+  await expect(sponsors.getByRole('heading', { level: 3 })).toHaveText(['Platinum', 'Gold', 'Silver'])
+  await expect(sponsors.locator('.sponsors__tier--platinum')).toContainText('Supplier A')
+
+  // Record the four activities from the passport. Each button turns the book to its
   // page, the stamper brings the stamp down, the endorsement gets written
   // in, and the button is used up, saying why.
   await page.goto('./#/passport/hannah-kowalski?page=2')
@@ -262,60 +280,76 @@ test('the demo flow works end to end', async ({ page }, info) => {
     await expect(page.locator('.stamper')).toHaveCount(0, { timeout: 5000 })
   }
   await expect(page.locator('.demo__record .demo__help')).toHaveText(
-    'Recorded Club Express Spring for Hannah and the others who were there. Reset to run it again.',
+    'Recorded today’s Club Express for Hannah and the others who were there. Reset to run it again.',
   )
 
-  // Quota brings the seal press down on page 8, and the gold seal is there
-  // as it lifts. That's the fifth minimum, so a beat later the book turns to
-  // the front cover and celebrates there.
-  const quota = recordButton(page, 'Quota')
-  await expect(quota).toHaveAccessibleDescription('Gold seal')
-  await quota.click()
-  await expect(page).toHaveURL(/page=8$/)
+  // Year-end results bring the seal press down on the quota page, and the
+  // gold seal is there as it lifts. Hannah's supplier growth target came in
+  // met too, so on a laptop its seal presses in on the facing page. That's
+  // all six, so a beat later the book turns to the front cover and
+  // celebrates there.
+  const results = recordButton(page, 'Year-end results')
+  await expect(results).toHaveAccessibleDescription('Quota and growth seals')
+  await results.click()
+  await expect(page).toHaveURL(/page=9$/)
   const seal = sheet(page, 'Quota seal')
   await expect(seal.getByRole('img', { name: 'Gold seal, Hannah Kowalski’s quota achieved' })).toBeVisible()
-  await expect(seal.getByRole('status')).toHaveText('Sealed 17 JUN 2027. Qualified for President’s Club.')
+  await expect(seal.getByRole('status')).toHaveText('Sealed. Qualified for President’s Club.')
   await expect(seal.locator('.seal-page__name')).toHaveText('Hannah Kowalski')
+  if (!phone) {
+    const growth = sheet(page, 'Growth target seal')
+    await expect(growth.getByRole('img', { name: 'Gold seal, Hannah Kowalski’s supplier growth target met' })).toBeVisible()
+    await expect(growth.getByRole('status')).toHaveText('Sealed. Qualified for President’s Club.')
+  }
   await expect(page.locator('.seal-press')).toHaveCount(0, { timeout: 5000 })
-  await expect(quota).toHaveAttribute('aria-disabled', 'true')
-  await expect(quota).toHaveAccessibleDescription('Already recorded for Hannah. Reset the demo to run it again.')
+  await expect(results).toHaveAttribute('aria-disabled', 'true')
+  await expect(results).toHaveAccessibleDescription('Already recorded for Hannah. Reset the demo to run it again.')
 
-  // All five met: the book turns itself to the cover, the President's Club
+  // All six met: the book turns itself to the cover, the President's Club
   // seal drops in with its burst, and the status line says why. Then it
   // settles with the seal pressed in.
   await expect(page).toHaveURL(/#\/passport\/hannah-kowalski$/, { timeout: 6000 })
   const cover = shown(page).locator('.cover')
   await expect(cover).toHaveClass(/is-celebrating/)
   await expect(cover.locator('.seal-burst')).toHaveCount(1)
-  await expect(cover.getByRole('status')).toHaveText('Hannah Kowalski met all five minimums. The President’s Club seal is on the cover.')
+  await expect(cover.getByRole('status')).toHaveText('Hannah Kowalski met all six minimums. The President’s Club seal is on the cover.')
   await expect(cover).not.toHaveClass(/is-celebrating/, { timeout: 5000 })
   await expect(cover.locator('.seal-burst')).toHaveCount(0)
   await expect(shown(page).locator('.cover')).toHaveClass(/is-sealed/)
   await expect(shown(page).locator('.cover__seal')).toHaveClass(/gold-seal--club/)
-  await expect(shown(page).getByRole('img', { name: 'President’s Club seal: all five minimums met' })).toBeVisible()
+  await expect(shown(page).getByRole('img', { name: 'President’s Club seal: all six minimums met' })).toBeVisible()
+
+  // On a phone, the growth target's seal presses in when you get to it.
+  if (phone) {
+    await page.goto('./#/passport/hannah-kowalski?page=10')
+    const growth = sheet(page, 'Growth target seal')
+    await expect(growth.getByRole('img', { name: 'Gold seal, Hannah Kowalski’s supplier growth target met' })).toBeVisible()
+    await expect(page.locator('.seal-press')).toHaveCount(0, { timeout: 5000 })
+  }
 
   // The checklist has its QUALIFIED stamp.
-  await page.goto('./#/passport/hannah-kowalski?page=7')
+  await page.goto('./#/passport/hannah-kowalski?page=8')
   await still(page)
-  await expect(checklist.locator('.checklist__count')).toHaveText('5 of 5 met')
-  await expect(checklist.getByRole('img', { name: 'Qualified for President’s Club 2027, 17 JUN 2027' })).toBeVisible()
-  await expect(checklist.getByRole('button', { name: 'Sales growth quota: Achieved. Go to page 8' })).toBeVisible()
+  await expect(checklist.locator('.checklist__count')).toHaveText('6 of 6 met')
+  await expect(checklist.getByRole('img', { name: 'Qualified for President’s Club 2027' })).toBeVisible()
+  await expect(checklist.getByRole('button', { name: 'Sales growth quota: Achieved. Go to page 9' })).toBeVisible()
+  await expect(checklist.getByRole('button', { name: 'Supplier growth target: Met. Go to page 10' })).toBeVisible()
 
   // And the data page says she's in.
   await page.goto('./#/passport/hannah-kowalski?page=2')
   await expect(standing(page).locator('.data__line-head')).toHaveText('Qualified for President’s Club')
-  await expect(standing(page).locator('.data__line-sub')).toHaveText('All five minimums met. See you on the trip in 2028.')
-  await expect(shown(page).locator('.data__stat').filter({ hasText: 'Minimums met' })).toContainText('5 of 5')
+  await expect(standing(page).locator('.data__line-sub')).toHaveText('All six minimums met. See you on the trip in 2028.')
+  await expect(shown(page).locator('.data__stat').filter({ hasText: 'Minimums met' })).toContainText('6 of 6')
   await expect(shown(page).locator('.data__stat').filter({ hasText: 'Rank' })).toContainText('1st of 60')
-  await expect(shown(page).locator('.data__quota .data__quota-head')).toHaveText('Achieved')
-  await expect(shown(page).locator('.data__quota .data__quota-sub')).toHaveText('17 JUN 2027')
+  await expect(shown(page).locator('.data__quota .data__quota-head')).toHaveText('Both met')
+  await expect(shown(page).locator('.data__quota .data__quota-sub')).toHaveText('Quota and growth')
 
   // Standings picked it up. Hannah is first and the only one over the line,
   // and 21 reps have all four activities in.
   await page.getByRole('link', { name: 'Standings' }).click()
   const hannah = page.locator('[data-rep="hannah-kowalski"]')
   await expect(hannah.locator('.board__rank')).toHaveText('1')
-  await expect(hannah.locator('.board__met')).toHaveText('5 of 5 met')
+  await expect(hannah.locator('.board__met')).toHaveText('6 of 6 met')
   await expect(hannah.locator('.board__status')).toHaveText('Qualified')
   await expect(hannah).toContainText('You')
   await expect(page.locator('.board__none')).toHaveCount(0)
@@ -339,7 +373,7 @@ test('the demo flow works end to end', async ({ page }, info) => {
   // other teams on the full board, so he keeps his T here and on the podium.
   await expect(page.locator('[data-rep="liam-tremblay"] .board__rank')).toHaveText('Tied T9')
   await expect(page.locator('.podium__step--first .podium__rank')).toHaveText('Rank T9')
-  await expect(page.locator('.board__none')).toHaveText('Nobody on Federal has met all five yet. Quota results land June 30.')
+  await expect(page.locator('.board__none')).toHaveText('Nobody on Federal has met all six yet. Year-end results land June 30.')
   await page.getByLabel('Search by name').fill('zzz')
   await expect(page.getByText('Nobody named “zzz” on Federal')).toBeVisible()
   await page.getByRole('button', { name: 'Clear search' }).click()
@@ -357,7 +391,7 @@ test('the demo flow works end to end', async ({ page }, info) => {
   for (const [name] of RECORDS) await expect(recordButton(page, name)).toBeEnabled()
   await page.getByRole('button', { name: 'Undo' }).click()
   await expect(page.locator('.figures__value')).toHaveText(['1', '21', '12.2'])
-  await expect(recordButton(page, 'Quota')).toBeDisabled()
+  await expect(recordButton(page, 'Year-end results')).toHaveAttribute('aria-disabled', 'true')
   await page.getByRole('button', { name: 'Reset demo' }).click()
   await expect(page.locator('.figures__value').nth(0)).toHaveText('0')
 
@@ -371,8 +405,8 @@ test('the demo flow works end to end', async ({ page }, info) => {
   await recordButton(page, 'Supplier training').click()
   await expect(page).toHaveURL(/clara-dubois\?page=3$/)
   const claras = sheet(page, 'Supplier trainings')
-  await expect(claras.getByRole('button', { name: 'Pioneer solutions workshop, June 17, 2027, in person. Show details' })).toBeVisible()
-  await expect(claras.locator('.visa__endorse')).toHaveText('Stamped 17 JUN 2027. In person 1 of 4. 0 of 5 met.')
+  await expect(claras.getByRole('button', { name: 'Supplier trainings, stamp 1, in person. Show details' })).toBeVisible()
+  await expect(claras.locator('.visa__endorse')).toHaveText('Stamped. In person 1 of 4. 0 of 6 met.')
   await expect(claras.locator('.slot--empty')).toHaveCount(3)
   await page.goto('./#/passport/clara-dubois?page=2')
   await expect(standing(page).locator('.data__line-head')).toHaveText('Out of reach this year')
@@ -399,7 +433,7 @@ test('the board stays short and every rep is a tap away', async ({ page }) => {
   await expect(page.locator('[data-rep="hannah-kowalski"]')).toContainText('You')
   await expect(rows).toHaveCount(17)
   await expect(gaps).toHaveText([/^40 more reps/, /^3 more reps/])
-  await expect(page.locator('.board__none')).toHaveText('Nobody has met all five yet. Quota results land June 30.')
+  await expect(page.locator('.board__none')).toHaveText('Nobody has met all six yet. Year-end results land June 30.')
   expect(
     await page.locator('.board tbody > tr').evaluateAll((els) => els.slice(0, 3).map((el) => (el as HTMLElement).dataset.rep ?? el.className)),
   ).toEqual(['board__none', 'board__cut', 'jordan-hale'])
@@ -490,7 +524,7 @@ test('the podium counts a tie it can’t fit and See all finds them', async ({ p
   await expect(tie).toHaveClass(/podium__step--short/)
   await expect(tie.locator('.podium__rank')).toHaveText('Rank T24')
   await expect(tie.locator('.podium__count')).toHaveText('2 reps tied for 24th')
-  await expect(tie.locator('.podium__rate')).toHaveText('2 of 5 minimums met, · 11 stamps')
+  await expect(tie.locator('.podium__rate')).toHaveText('2 of 6 minimums met, · 11 stamps')
   const seeAll = page.getByRole('button', { name: 'See all 2 reps tied for 24th' })
   await expect(seeAll).toHaveText('See all 2')
   // On a laptop the count step's score and button share a line, so its
@@ -741,12 +775,12 @@ test('a 600 rep board stays short and its ranks fit', async ({ page }, info) => 
   const moved = Object.keys(before).filter((id) => id in slide.starts)
   expect(moved.length).toBeGreaterThan(3)
   for (const id of moved) expect(Math.abs(slide.starts[id] - before[id]), `${id} starts off its old spot`).toBeLessThan(0.5)
-  await expect(hannah.locator('.board__status')).toHaveText('4 to go')
+  await expect(hannah.locator('.board__status')).toHaveText('5 to go')
   expect(await rows.count()).toBeLessThanOrEqual(25)
 
   // The other four take you over the line, alone at the top, and the
   // board stays short.
-  for (const name of ['Supplier training', 'Supplier fair', 'Hub course', 'Quota']) await recordButton(page, name).click()
+  for (const name of ['Supplier training', 'Supplier fair', 'Hub course', 'Year-end results']) await recordButton(page, name).click()
   await expect(hannah.locator('.board__status')).toHaveText('Qualified')
   await expect(hannah.locator('.board__rank')).toHaveText('1')
   await expect(page.locator('.figures__value').nth(0)).toHaveText('1')
@@ -772,7 +806,7 @@ test('a 600 rep podium counts its tie and See all opens all of it', async ({ pag
   await expect(steps.locator('.podium__rank')).toHaveText('Rank T1')
   await expect(steps.locator('.podium__count')).toHaveText('10 reps tied for 1st')
   await expect(steps.locator('.podium__meta')).toHaveText('POSB')
-  await expect(steps.locator('.podium__rate')).toHaveText('3 of 5 minimums met, · 19 stamps')
+  await expect(steps.locator('.podium__rate')).toHaveText('3 of 6 minimums met, · 19 stamps')
   await expect(page.locator('.podium__name')).toHaveCount(0)
   const seeAll = page.getByRole('button', { name: 'See all 10 reps tied for 1st' })
   await expect(seeAll).toHaveText('See all 10')
@@ -888,7 +922,7 @@ test('keyboard focus stays put and the arrows always turn pages', async ({ page 
   await expect(page).toHaveURL(/page=3/)
   await expect(live).toHaveAttribute('aria-pressed', 'true')
   // The URL changes before the book does, so wait for the label too.
-  await expect(where(page)).toHaveText(phone ? 'Supplier trainings, page 3 of 8' : 'Pages 3 and 4 of 8')
+  await expect(where(page)).toHaveText(phone ? 'Supplier trainings, page 3 of 10' : 'Pages 3 and 4 of 10')
   await still(page)
 
   // Same from the View as select: the page turns and the rep stays.
@@ -897,14 +931,14 @@ test('keyboard focus stays put and the arrows always turn pages', async ({ page 
   await page.keyboard.press('ArrowLeft')
   await expect(page).toHaveURL(/page=2/)
   await expect(viewAs).toHaveValue('hannah-kowalski')
-  await expect(where(page)).toHaveText(phone ? 'Data page, page 2 of 8' : 'Pages 1 and 2 of 8')
+  await expect(where(page)).toHaveText(phone ? 'Data page, page 2 of 10' : 'Pages 1 and 2 of 10')
   await still(page)
 
   // And from a Record button, without recording anything.
   await recordButton(page, 'Hub course').focus()
   await page.keyboard.press('ArrowRight')
   await expect(page).toHaveURL(/page=3/)
-  await expect(where(page)).toHaveText(phone ? 'Supplier trainings, page 3 of 8' : 'Pages 3 and 4 of 8')
+  await expect(where(page)).toHaveText(phone ? 'Supplier trainings, page 3 of 10' : 'Pages 3 and 4 of 10')
   await expect(recordButton(page, 'Hub course')).toBeEnabled()
   await still(page)
 
@@ -915,7 +949,7 @@ test('keyboard focus stays put and the arrows always turn pages', async ({ page 
 
   // Back to the front from the back cover, then Previous page at the front:
   // focus lands on the book, then stays on the button that can't go further.
-  await page.goto('./#/passport/hannah-kowalski?page=9')
+  await page.goto('./#/passport/hannah-kowalski?page=11')
   await page.getByRole('button', { name: 'Back to the front' }).focus()
   await page.keyboard.press('Enter')
   await expect(page).toHaveURL(/hannah-kowalski$/)
@@ -928,7 +962,7 @@ test('keyboard focus stays put and the arrows always turn pages', async ({ page 
   await expect(prev(page)).toBeDisabled()
 
   // A checklist row turns to its page from the keyboard too.
-  await page.goto('./#/passport/hannah-kowalski?page=7')
+  await page.goto('./#/passport/hannah-kowalski?page=8')
   await still(page)
   await sheet(page, 'President’s Club checklist').getByRole('button', { name: /^Hub training: 1 of 2\./ }).focus()
   await page.keyboard.press('Enter')
@@ -950,8 +984,8 @@ test('keyboard focus stays put and the arrows always turn pages', async ({ page 
 
   // The slip opens on its heading, so it starts at the top.
   await page.goto('./#/passport/hannah-kowalski?page=3')
-  await shown(page).getByRole('button', { name: /^Zebra solutions workshop, September 23, 2026/ }).click()
-  await expect(page.getByRole('dialog').getByRole('heading', { name: 'Zebra' })).toBeFocused()
+  await shown(page).getByRole('button', { name: /^Supplier trainings, stamp 1,/ }).click()
+  await expect(page.getByRole('dialog').getByRole('heading', { name: 'Supplier training' })).toBeFocused()
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toBeHidden()
 
@@ -960,7 +994,7 @@ test('keyboard focus stays put and the arrows always turn pages', async ({ page 
   const record = recordButton(page, 'Supplier training')
   await record.focus()
   await page.keyboard.press('Enter')
-  await expect(page.getByRole('button', { name: /^Pioneer solutions workshop, June 17, 2027, in person\./ })).toBeVisible()
+  await expect(page.getByRole('button', { name: /^Supplier trainings, stamp 4, in person\./ })).toBeVisible()
   await expect(record).toBeDisabled()
   await expect(record).toBeFocused()
   // A used-up button stays put under Enter, focus included.
@@ -994,7 +1028,7 @@ test('the passport can be picked up and tilted', async ({ page, browserName }, i
   const shine = (el: Locator) => el.evaluate((node) => Number((node as HTMLElement).style.getPropertyValue('--shine')))
 
   if (!phone) {
-    // Hannah has all five already, so her cover carries the seal.
+    // Hannah has all six already, so her cover carries the seal.
     const all = Object.fromEntries(ACTIVITIES.map((a) => [a, ['hannah.kowalski@example.com']]))
     await page.addInitScript(([key, recorded]) => localStorage.setItem(key, JSON.stringify({ recorded })), [STORAGE_KEY, all] as const)
     await page.goto('./')
@@ -1055,7 +1089,7 @@ test('the passport can be picked up and tilted', async ({ page, browserName }, i
   const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', x = 0, y = 0) =>
     cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] })
   await page.goto('./#/passport/hannah-kowalski?page=3')
-  const slot = shown(page).getByRole('button', { name: /^Zebra solutions workshop, September 23, 2026/ })
+  const slot = shown(page).getByRole('button', { name: /^Supplier trainings, stamp 1,/ })
   await expect(slot).toBeVisible()
   const box = (await slot.boundingBox())!
   const x = box.x + box.width / 2
@@ -1075,7 +1109,7 @@ test('the passport can be picked up and tilted', async ({ page, browserName }, i
   await touch('touchStart', x, y)
   await page.waitForFunction(() => document.querySelector('.passport__stage')!.classList.contains('is-held'), null, { polling: 'raf' })
   await touch('touchEnd')
-  await expect(page.getByRole('dialog').getByRole('heading', { name: 'Zebra' })).toBeVisible()
+  await expect(page.getByRole('dialog').getByRole('heading', { name: 'Supplier training' })).toBeVisible()
 })
 
 // Phones only. Every page of two passports (the default rep and the new
@@ -1089,7 +1123,7 @@ test('the passport can be picked up and tilted', async ({ page, browserName }, i
 // stamp keep their room too.
 test('every passport page fits on a phone screen', async ({ page }, info) => {
   test.skip(!info.project.name.startsWith('phone'), 'phones only')
-  // Sixty pages to measure and ten stamp moments.
+  // Seventy-two pages to measure, ten stamp moments and two growth seals.
   test.slow()
 
   const measure = async (rep: string, p: number) => {
@@ -1126,7 +1160,7 @@ test('every passport page fits on a phone screen', async ({ page }, info) => {
   for (const [width, height] of [[size.width, size.height], [440, 763], [375, 667]]) {
     await page.setViewportSize({ width, height })
     for (const rep of ['hannah-kowalski', 'clara-dubois']) {
-      for (let p = 0; p <= 9; p++) await check(`${width}x${height}`, rep, p, height > 667)
+      for (let p = 0; p <= 11; p++) await check(`${width}x${height}`, rep, p, height > 667)
     }
   }
   await page.setViewportSize(size)
@@ -1140,10 +1174,14 @@ test('every passport page fits on a phone screen', async ({ page }, info) => {
       await expect(page).toHaveURL(new RegExp(`page=${p}$`))
       await page.getByRole('button', { name: 'Hide demo' }).click()
       await expect(page.locator('.stamper, .seal-press')).toHaveCount(0, { timeout: 5000 })
-      await expect(shown(page).getByRole('status')).toContainText(name === 'Quota' ? 'Sealed' : 'Stamped')
+      await expect(shown(page).getByRole('status')).toContainText(name === 'Year-end results' ? 'Sealed' : 'Stamped')
       expect(await check(label, rep, p), `${rep}: ${name} made the book grow`).toBeLessThanOrEqual(before + 0.5)
     }
-    expect(await check(label, rep, 7), `${rep}: qualifying made the book grow`).toBeLessThanOrEqual(before + 0.5)
+    // The growth target's result: sealed for Hannah, missed for Jordan.
+    await page.goto(`./#/passport/${rep}?page=10`)
+    await expect(page.locator('.seal-press')).toHaveCount(0, { timeout: 5000 })
+    expect(await check(label, rep, 10), `${rep}: the growth result made the book grow`).toBeLessThanOrEqual(before + 0.5)
+    expect(await check(label, rep, 8), `${rep}: qualifying made the book grow`).toBeLessThanOrEqual(before + 0.5)
     await demo(page).click()
     await page.getByRole('button', { name: 'Reset demo' }).click()
     await page.getByRole('button', { name: 'Hide demo' }).click()
@@ -1180,7 +1218,7 @@ test('a spread fits a short laptop or projector screen', async ({ page }, info) 
 
   for (const [width, height] of [[1280, 720], [1280, 610], [1366, 768], [1536, 730], [1440, 790], [1536, 864]]) {
     await page.setViewportSize({ width, height })
-    for (const p of [0, 2, 3, 5, 7, 9]) {
+    for (const p of [0, 2, 3, 5, 7, 9, 11]) {
       await page.goto(`./#/passport/hannah-kowalski${p ? `?page=${p}` : ''}`)
       await expect(shown(page).locator('.page').first()).toBeVisible()
       await still(page)
@@ -1194,17 +1232,18 @@ test('a spread fits a short laptop or projector screen', async ({ page }, info) 
   const c = (await cover.boundingBox())!
   await page.mouse.click(c.x + c.width / 2, c.y + c.height * 0.3)
   await expect(page).toHaveURL(/page=2/)
-  await expect(where(page)).toHaveText('Pages 1 and 2 of 8')
+  await expect(where(page)).toHaveText('Pages 1 and 2 of 10')
   await still(page)
   await next(page).click()
-  await expect(where(page)).toHaveText('Pages 3 and 4 of 8')
+  await expect(where(page)).toHaveText('Pages 3 and 4 of 10')
   await demo(page).click()
   await recordButton(page, 'Supplier training').click()
-  await expect(page.getByRole('button', { name: /^Pioneer solutions workshop, June 17, 2027, in person\./ })).toBeVisible()
+  await expect(page.getByRole('button', { name: /^Supplier trainings, stamp 4, in person\./ })).toBeVisible()
   await expect(sheet(page, 'Supplier trainings').locator('.visa__endorse')).toContainText('Stamped')
-  await recordButton(page, 'Quota').click()
-  await expect(where(page)).toHaveText('Pages 7 and 8 of 8')
+  await recordButton(page, 'Year-end results').click()
+  await expect(where(page)).toHaveText('Pages 9 and 10 of 10')
   await expect(sheet(page, 'Quota seal').getByRole('img', { name: /^Gold seal/ })).toBeVisible()
+  await expect(sheet(page, 'Growth target seal').getByRole('img', { name: /^Gold seal/ })).toBeVisible()
   await expect(page.locator('.seal-press')).toHaveCount(0, { timeout: 5000 })
   await page.getByRole('button', { name: 'Hide demo' }).click()
   await fits('1280x720 after the seal')

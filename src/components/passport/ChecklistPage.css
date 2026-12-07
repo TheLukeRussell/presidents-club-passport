@@ -1,6 +1,6 @@
-/* The President’s Club checklist, page 7. Printed on the same security
+/* The President’s Club checklist, page 8. Printed on the same security
    paper as the activity pages (VisaPage.css): the heading and the count,
-   five rows that each turn to their page, and a foot that holds either a
+   six rows that each turn to their page, and a foot that holds either a
    short note or the QUALIFIED stamp. */
 
 /* The count sits at the end of the heading's last line. */
@@ -113,22 +113,12 @@
 .checklist__stamp-small { font-size: 15px; }
 .checklist__stamp-big { font-size: 54px; }
 
-/* It lands once, right after the gold seal on page 8 lifts: down from a
-   little above the page, a touch of give, then still. */
-@keyframes checklist-stamp-in {
-  0% { opacity: 0; transform: rotate(-6deg) scale(1.3); animation-timing-function: cubic-bezier(0.55, 0, 1, 0.45); }
-  60% { opacity: 1; transform: rotate(-6deg) scale(0.97); animation-timing-function: cubic-bezier(0.33, 1, 0.68, 1); }
-  100% { opacity: 1; transform: rotate(-6deg) scale(1); }
-}
-.checklist__stamp.is-landing { animation: checklist-stamp-in 360ms both; }
-
 @media (max-width: 40rem) {
   .checklist__row { gap: var(--space-xs); }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .checklist__row { transition: none; }
-  .checklist__stamp.is-landing { animation: none; }
 }
 
 @media (forced-colors: active) {

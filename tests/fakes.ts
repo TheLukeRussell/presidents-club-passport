@@ -3,7 +3,7 @@
 // what would have been sent. Nothing here reaches a real service.
 
 import { gunzipSync } from 'node:zlib'
-import { expect, type Page, type Route } from '@playwright/test'
+import type { Page, Route } from '@playwright/test'
 
 export const SUPABASE = 'https://pcp-test.supabase.co'
 export const POSTHOG = 'https://us.i.posthog.com'
@@ -13,27 +13,28 @@ export const b64 = (value: object) => Buffer.from(JSON.stringify(value)).toStrin
 export const ANON = `${b64({ alg: 'HS256' })}.${b64({ role: 'anon', iss: 'supabase' })}.test`
 export const SERVICE = `${b64({ alg: 'HS256' })}.${b64({ role: 'service_role', iss: 'supabase' })}.test`
 
-export const USER_ID = '7d3f8a52-1c2b-4c55-9a0e-5b8d1f0a9c11'
-export const EMAIL = 'pat.rivera@example.com'
+// One row of public.passport_counts, the only thing the live passport reads.
+export interface CountsRow {
+  slug: string
+  name: string
+  team: string | null
+  in_person_training: number
+  virtual_training: number
+  supplier_fair: number
+  hub_training: number
+  club_express: number
+  quota: number
+  growth_target_met: boolean | null
+}
 
+// What the fake project answers with: the view's rows, or a failure.
 export interface Fake {
-  rep: { email: string; name: string; team: string } | null
-  stamps: { earned_at: string; activity: { type: string; title: string; supplier: string | null; location: string | null } }[]
-  // Answer for the email-link (PKCE) exchange; null means the link is no good.
-  linkWorks?: boolean
+  rows: CountsRow[]
+  fail?: boolean
 }
 
 export const config = (key: string, posthogKey = '') =>
   `window.PASSPORT_CONFIG = { supabaseUrl: '${SUPABASE}', supabaseAnonKey: '${key}', posthogKey: '${posthogKey}', posthogHost: '${posthogKey ? POSTHOG : ''}' }`
-
-// Good until 2100, so a test can move the page's clock forward (to see a
-// rep qualify in June) without the made-up session expiring.
-function session() {
-  const now = Math.floor(Date.UTC(2100, 0, 1) / 1000) - 3600
-  const user = { id: USER_ID, aud: 'authenticated', role: 'authenticated', email: EMAIL, app_metadata: {}, user_metadata: {}, created_at: new Date().toISOString() }
-  const access = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: USER_ID, email: EMAIL, role: 'authenticated', aud: 'authenticated', exp: now + 3600, iat: now })}.test`
-  return { access_token: access, token_type: 'bearer', expires_in: 3600, expires_at: now + 3600, refresh_token: 'refresh-test', user }
-}
 
 // Serves config.js and plays Supabase. Returns every call it saw.
 export async function fakeSupabase(page: Page, fake: Fake, key = ANON, posthogKey = '') {
@@ -42,62 +43,40 @@ export async function fakeSupabase(page: Page, fake: Fake, key = ANON, posthogKe
   await page.route(`${SUPABASE}/**`, async (route: Route) => {
     const request = route.request()
     const url = new URL(request.url())
-    let body: unknown = null
-    try {
-      body = request.postDataJSON()
-    } catch {
-      body = request.postData()
-    }
-    calls.push({ method: request.method(), path: url.pathname, search: url.search, body })
+    calls.push({ method: request.method(), path: url.pathname, search: url.search, body: request.postData() })
     const json = (status: number, value: unknown) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(value) })
     if (request.method() === 'OPTIONS') return route.fulfill({ status: 204 })
-    switch (url.pathname) {
-      case '/auth/v1/otp':
-        return json(200, {})
-      case '/auth/v1/verify':
-        return (body as { token?: string }).token === '123456' ? json(200, session()) : json(403, { code: 'otp_expired', msg: 'Token has expired or is invalid' })
-      case '/auth/v1/token':
-        if (url.searchParams.get('grant_type') === 'pkce' && fake.linkWorks) return json(200, session())
-        if (url.searchParams.get('grant_type') === 'refresh_token') return json(200, session())
-        return json(400, { error: 'invalid_grant', error_description: 'invalid flow state, no valid flow state found' })
-      case '/auth/v1/user':
-        return json(200, session().user)
-      case '/auth/v1/logout':
-        return route.fulfill({ status: 204 })
-      case '/rest/v1/reps': {
-        const one = (request.headers()['accept'] ?? '').includes('vnd.pgrst.object')
-        if (one) return fake.rep ? json(200, fake.rep) : json(406, { code: 'PGRST116', message: 'no rows' })
-        return json(200, fake.rep ? [fake.rep] : [])
-      }
-      case '/rest/v1/stamps':
-        return json(200, fake.stamps)
-      default:
-        return json(404, { message: `not faked: ${url.pathname}` })
+    if (url.pathname === '/rest/v1/passport_counts') {
+      return fake.fail ? json(500, { code: 'XX000', message: 'the database is down for a moment' }) : json(200, fake.rows)
     }
+    return json(404, { message: `not faked: ${url.pathname}` })
   })
   return calls
 }
 
-export const PAT: Fake = {
-  rep: { email: EMAIL, name: 'Pat Rivera', team: 'POSB' },
-  stamps: [
-    { earned_at: '2026-08-04', activity: { type: 'in_person_training', title: 'Supplier A solutions workshop', supplier: 'Supplier A', location: 'Greenville' } },
-    { earned_at: '2026-08-12', activity: { type: 'virtual_training', title: 'Supplier B partner training', supplier: 'Supplier B', location: null } },
-    { earned_at: '2026-09-10', activity: { type: 'supplier_fair', title: 'Fall Supplier Fair', supplier: null, location: 'Atlanta' } },
-    { earned_at: '2026-10-01', activity: { type: 'hub_training', title: 'Video room design', supplier: 'Supplier C', location: null } },
-    { earned_at: '2026-10-14', activity: { type: 'club_express', title: 'Club Express Fall', supplier: null, location: 'Greenville' } },
+const counts = (slug: string, name: string, team: string, over: Partial<CountsRow>): CountsRow => ({
+  slug,
+  name,
+  team,
+  in_person_training: 0,
+  virtual_training: 0,
+  supplier_fair: 0,
+  hub_training: 0,
+  club_express: 0,
+  quota: 0,
+  growth_target_met: null,
+  ...over,
+})
+
+// Three made-up reps: Jo has done it all and met the growth target, Pat is
+// part way, and Sam's growth target came in not met.
+export const ROSTER: Fake = {
+  rows: [
+    counts('jo-park', 'Jo Park', 'Networking', { in_person_training: 4, virtual_training: 1, supplier_fair: 2, hub_training: 2, club_express: 1, quota: 0, growth_target_met: true }),
+    counts('pat-rivera', 'Pat Rivera', 'POSB', { in_person_training: 2, virtual_training: 1, supplier_fair: 1, hub_training: 1, club_express: 1 }),
+    counts('sam-lee', 'Sam Lee', 'Communications', { in_person_training: 1, growth_target_met: false }),
   ],
 }
-
-// Signs in the way a rep would with the code from the email.
-export async function signInWithCode(page: Page) {
-  await page.getByLabel('Work email').fill('Pat.Rivera@Example.com')
-  await page.getByRole('button', { name: 'Email me a sign-in link' }).click()
-  await expect(page.getByText(`We sent an email to ${EMAIL}`)).toBeVisible()
-  await page.getByLabel('6-digit code').fill('123456')
-  await page.getByRole('button', { name: 'Sign in' }).click()
-}
-
 
 // A stand-in for PostHog: answers every request to it and keeps the events
 // that would have been sent, decoded, whatever compression posthog-js used.

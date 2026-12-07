@@ -33,8 +33,8 @@
 .activity__count-room > * { grid-area: 1 / 1; }
 .activity__count--reserve { visibility: hidden; }
 
-/* Also attended: a native disclosure, closed until someone opens it. */
-.activity__more { min-width: 0; }
+/* Also attended: how many stamps there are past the slots. Just a count:
+   the passport doesn't list events. */
 .activity__summary {
   display: flex;
   align-items: center;
@@ -47,24 +47,7 @@
   font-size: var(--text-sm);
   font-weight: 700;
   color: var(--color-ink);
-  cursor: pointer;
-  list-style: none;
 }
-.activity__summary::-webkit-details-marker { display: none; }
-/* A chevron that turns as it opens. */
-.activity__summary::before {
-  content: "";
-  width: 0.45em;
-  height: 0.45em;
-  margin-inline: 0.15em 0.1em;
-  border-right: 2px solid currentColor;
-  border-bottom: 2px solid currentColor;
-  transform: rotate(-45deg);
-  transition: transform var(--dur-micro) var(--ease-out);
-}
-.activity__more[open] > .activity__summary::before { transform: rotate(45deg); }
-.activity__summary:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
-@media (hover: hover) { .activity__summary:hover { background: var(--color-paper); } }
 
 .activity__more-count {
   display: inline-grid;
@@ -78,33 +61,23 @@
   font-variant-numeric: tabular-nums;
 }
 
-.activity__extras {
-  display: grid;
-  margin: var(--space-2xs) 0 0;
-  padding: 0;
-  list-style: none;
-  border-top: 1px solid var(--color-rule);
-}
-.activity__extras > li { border-bottom: 1px solid var(--color-rule); }
-
 /* The endorsement sits over the room kept for the longest one, both in one
    grid cell at the foot of the page, and sits on the bottom of that room. */
 .activity__endorse { display: grid; margin-top: auto; }
 .activity__endorse > * { grid-area: 1 / 1; }
 .activity__endorse > .visa__endorse { margin-top: 0; align-self: end; }
 
-/* The room kept for the summary until a page's list starts. */
+/* The room kept for the count until a page has extras. */
 .activity__summary--reserve { visibility: hidden; }
 
-/* Today's stamp went into the list: the summary flashes a tint of its ink,
-   like a new row would, then settles. */
+/* Today's stamp went past the slots: the count flashes a tint of its ink,
+   then settles. */
 .activity__summary--ink-1 { --extra-ink: var(--color-stamp-1); }
 .activity__summary--ink-2 { --extra-ink: var(--color-stamp-2); }
 .activity__summary--ink-3 { --extra-ink: var(--color-stamp-3); }
 .activity__summary.is-new { animation: extra-new var(--dur-press) var(--ease-out) both; }
 
 @media (prefers-reduced-motion: reduce) {
-  .activity__summary::before { transition: none; }
   .activity__summary.is-new { animation: none; }
 }
 

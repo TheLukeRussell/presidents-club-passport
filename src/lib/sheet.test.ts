@@ -105,6 +105,7 @@ describe('parseActivity', () => {
     expect(read(['Hub course', 'Hub training', 'HUB'])).toEqual(['hub', 'hub', 'hub'])
     expect(read(['Club Express', 'Express', 'Club Express Spring'])).toEqual(['club', 'club', 'club'])
     expect(read(['Sales growth quota', 'Quota', 'Growth'])).toEqual(['quota', 'quota', 'quota'])
+    expect(read(['Supplier growth target', 'Growth target', 'supplier_growth'])).toEqual(['growth', 'growth', 'growth'])
   })
 
   it('gives up on anything else', () => {

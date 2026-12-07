@@ -1,139 +1,150 @@
-// The live passport, signed in against Supabase. These never touch a real
-// Supabase project: config.js is swapped for one pointing at a made-up
-// project, and every call to it is answered here. The demo's own tests
-// (smoke.spec.ts) run with the real, blank config.js.
+// The live passport against Supabase. It's public: nobody signs in, and it
+// reads one view, public.passport_counts, with counts and nothing else.
+// These never touch a real Supabase project: config.js is swapped for one
+// pointing at a made-up project, and every call to it is answered here. The
+// demo's own tests (smoke.spec.ts) run with the real, blank config.js.
 
-import { expect, test } from '@playwright/test'
-import { EMAIL, fakeSupabase, PAT, SERVICE, signInWithCode } from './fakes.ts'
+import { expect, test, type Page } from '@playwright/test'
+import { fakeSupabase, ROSTER, SERVICE } from './fakes.ts'
 
-test('a signed-out visitor gets the sign-in screen and nothing else', async ({ page }) => {
+// Mid-December of the program year: Club Express Fall has been, Spring
+// hasn't, and the year-end results are still to come.
+const TODAY = new Date('2026-12-07T15:00:00')
+const MONTHS = /\b(January|February|March|April|May|June|July|August|September|October|November|December)\b/
+
+function watchSample(page: Page) {
   const sample: string[] = []
   page.on('request', (r) => r.url().includes('data/passport.json') && sample.push(r.url()))
-  const calls = await fakeSupabase(page, PAT)
-  await page.goto('./')
-  await expect(page.getByRole('heading', { name: 'Sign in to your passport' })).toBeVisible()
-  await expect(page).toHaveTitle(/^Sign in · /)
-  // No demo, no standings, no sample data, and nothing read from the tables.
-  await expect(page.getByRole('button', { name: 'Demo', exact: true })).toHaveCount(0)
-  await expect(page.getByRole('link', { name: 'Standings' })).toHaveCount(0)
-  await page.goto('./#/standings')
-  await expect(page.getByRole('heading', { name: 'Sign in to your passport' })).toBeVisible()
-  expect(sample).toEqual([])
-  expect(calls.filter((c) => c.path.startsWith('/rest/'))).toEqual([])
+  return sample
+}
+
+test.beforeEach(async ({ page }) => {
+  await page.clock.setFixedTime(TODAY)
 })
 
-test('a rep signs in with the emailed code and sees only their own passport', async ({ page, baseURL }) => {
-  const sample: string[] = []
-  page.on('request', (r) => r.url().includes('data/passport.json') && sample.push(r.url()))
-  const calls = await fakeSupabase(page, PAT)
+test('a visitor lands on the standings, with every rep ranked and nobody to sign in as', async ({ page }) => {
+  const sample = watchSample(page)
+  const calls = await fakeSupabase(page, ROSTER)
   await page.goto('./')
-  await signInWithCode(page)
+  await expect(page).toHaveURL(/#\/standings$/)
+  await expect(page.getByRole('heading', { name: 'Standings', exact: true })).toBeVisible()
+  const board = page.getByRole('region', { name: 'Scoreboard' })
+  for (const name of ['Jo Park', 'Pat Rivera', 'Sam Lee']) await expect(board.getByRole('link', { name }).first()).toBeVisible()
 
-  // The email went to the lowercased address, with this site as the way back.
-  const otp = calls.find((c) => c.path === '/auth/v1/otp')!
-  // It never asks Supabase to make an account: the importer does that.
-  expect(otp.body).toMatchObject({ email: EMAIL, create_user: false })
-  expect(new URLSearchParams(otp.search).get('redirect_to')).toBe(baseURL)
-  expect(calls.find((c) => c.path === '/auth/v1/verify')!.body).toMatchObject({ email: EMAIL, token: '123456', type: 'email' })
-
-  await expect(page).toHaveURL(/#\/passport\/pat-rivera$/)
-  await expect(page.getByRole('region', { name: 'Cover of Pat Rivera’s passport' }).first()).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible()
-  // Just the one passport: no picker, no standings tab, no demo.
-  await expect(page.getByLabel('Passport of')).toHaveCount(0)
-  await expect(page.getByRole('link', { name: 'Standings' })).toHaveCount(0)
+  // Nobody is "You", and there's no sign-in, sign-out or demo.
+  await expect(page.locator('.tag--you')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /sign (in|out)/i })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Demo', exact: true })).toHaveCount(0)
 
-  // The data page counts their stamps but doesn't rank them.
-  await page.goto('./#/passport/pat-rivera?page=2')
-  const data = page.locator('.book__slot').getByRole('region', { name: 'Data page', exact: true })
-  await expect(data).toContainText('Not ranked')
-  await expect(data).toContainText('Pat Rivera'.split(' ')[1])
+  // The team filter works on the live board too.
+  await page.locator('label[for="team-posb"]').click()
+  await expect(page).toHaveURL(/team=posb/)
+  await expect(board.getByRole('link', { name: 'Pat Rivera' }).first()).toBeVisible()
+  await expect(board.getByRole('link', { name: 'Sam Lee' })).toHaveCount(0)
 
-  // A stamp's slip leaves out how many reps share it.
+  // One read of the counts view, with no emails asked for, and nothing else:
+  // no sign-in calls, no writes, and the sample file never fetched.
+  const rest = calls.filter((c) => c.method !== 'OPTIONS')
+  expect(rest.map((c) => `${c.method} ${c.path}`)).toEqual(['GET /rest/v1/passport_counts'])
+  expect(new URLSearchParams(rest[0].search).get('select')).not.toContain('email')
+  expect(calls.some((c) => c.path.startsWith('/auth/'))).toBe(false)
+  expect(sample).toEqual([])
+})
+
+test('a passport shows counts, never an event, supplier, date or place', async ({ page }) => {
+  await fakeSupabase(page, ROSTER)
   await page.goto('./#/passport/pat-rivera?page=3')
-  await page.locator('.book__slot').getByRole('button', { name: /^Supplier A solutions workshop, August 4, 2026/ }).click()
+  const book = page.locator('.book__slot')
+
+  // The trainings page: two in person, one virtual, each a numbered stamp.
+  await expect(book.getByRole('button', { name: /^Supplier trainings, stamp 1, in person/ })).toBeVisible()
+  await expect(book.getByRole('button', { name: /^Supplier trainings, stamp \d, virtual/ })).toBeVisible()
+  await book.getByRole('button', { name: /^Supplier trainings, stamp 1,/ }).click()
   const slip = page.getByRole('dialog')
-  await expect(slip).toContainText('In person, Greenville')
-  await expect(slip.getByText('Reps', { exact: true })).toHaveCount(0)
+  await expect(slip.getByRole('heading')).toBeVisible()
+  await expect(slip).toContainText(/Stamp 1 of 3/)
+  await expect(slip).toContainText('Pat Rivera')
+  await expect(slip).not.toContainText(MONTHS)
   await slip.getByRole('button', { name: 'Close' }).click()
 
-  // Someone else's passport address opens your own instead.
-  await page.goto('./#/passport/hannah-kowalski?page=4')
-  await expect(page).toHaveURL(/#\/passport\/pat-rivera\?page=4$/)
+  // No activity page names a month, a supplier or a city.
+  for (const p of [3, 4, 5, 6]) {
+    await page.goto(`./#/passport/pat-rivera?page=${p}`)
+    const text = await book.first().innerText()
+    expect(text, `page ${p}`).not.toMatch(MONTHS)
+    expect(text, `page ${p}`).not.toMatch(/Supplier [A-Z]\b|Greenville|Atlanta/)
+  }
 
-  // Standings wait for later, and point at the demo's.
+  // The data page ranks them against everyone.
+  await page.goto('./#/passport/pat-rivera?page=2')
+  const data = book.getByRole('region', { name: 'Data page', exact: true })
+  await expect(data).toContainText('of 3')
+  await expect(data).not.toContainText('Not ranked')
+})
+
+test('the sponsors page sits after the activities, before the seals', async ({ page }) => {
+  await fakeSupabase(page, ROSTER)
+  await page.goto('./#/passport/pat-rivera?page=7')
+  const sponsors = page.locator('.book__slot').getByRole('region', { name: 'Sponsoring suppliers' })
+  await expect(sponsors).toBeVisible()
+  for (const tier of ['Platinum', 'Gold', 'Silver']) await expect(sponsors.getByRole('heading', { name: tier })).toBeVisible()
+  await expect(sponsors).toContainText('Supplier A')
+})
+
+test('the growth target seal shows met, not met, or still to come', async ({ page }) => {
+  await fakeSupabase(page, ROSTER)
+  const seal = () => page.locator('.book__slot').getByRole('region', { name: 'Growth target seal' })
+  // Each page keeps every wording it could show in a hidden sizer, so the
+  // check is on what's sealed and what's showing.
+  const showing = () => seal().locator('.seal-page__before')
+  await page.goto('./#/passport/jo-park?page=10')
+  await expect(seal()).toHaveClass(/is-sealed/)
+  await expect(seal().getByRole('img', { name: /supplier growth target met/i })).toBeVisible()
+  await page.goto('./#/passport/sam-lee?page=10')
+  await expect(seal()).not.toHaveClass(/is-sealed/)
+  await expect(showing()).toContainText('The supplier growth target wasn’t met this year.')
+  await page.goto('./#/passport/pat-rivera?page=10')
+  await expect(seal()).not.toHaveClass(/is-sealed/)
+  await expect(showing()).toContainText('Supplier growth results land June 30')
+})
+
+test('the picker opens anyone’s passport, and the site comes back to the last one opened', async ({ page }) => {
+  await fakeSupabase(page, ROSTER)
   await page.goto('./#/standings')
-  await expect(page.getByRole('heading', { name: 'Standings aren’t here yet' })).toBeVisible()
-  await expect(page.getByRole('link', { name: 'Open the demo’s standings' })).toHaveAttribute('href', '/presidents-club-passport/?demo#/standings')
+  await page.getByRole('region', { name: 'Scoreboard' }).getByRole('link', { name: 'Pat Rivera' }).first().click()
+  await expect(page).toHaveURL(/#\/passport\/pat-rivera/)
+  await expect(page).toHaveTitle(/^Pat Rivera’s passport · /)
 
-  // Only reads went to the database, and the sample file was never fetched.
-  const writes = calls.filter((c) => c.path.startsWith('/rest/') && c.method !== 'GET')
-  expect(writes).toEqual([])
-  expect(sample).toEqual([])
+  await page.getByLabel('Passport of').selectOption({ label: 'Sam Lee' })
+  await expect(page).toHaveURL(/#\/passport\/sam-lee/)
+  // The router renders the new passport a moment after the address
+  // changes; wait for this browser to note it.
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('pcp-live-v1'))).toContain('"lastPassport":"sam-lee"')
 
-  // Signing out goes back to the front door.
-  await page.getByRole('button', { name: 'Sign out' }).click()
-  await expect(page.getByRole('heading', { name: 'Sign in to your passport' })).toBeVisible()
-  expect(calls.some((c) => c.path === '/auth/v1/logout')).toBe(true)
+  // Coming back to the site opens the last passport, not the board.
+  await page.goto('./')
+  await expect(page).toHaveURL(/#\/passport\/sam-lee$/)
+  await expect(page.getByRole('link', { name: 'Standings' })).toBeVisible()
 })
 
-test('a wrong code says so, keeps focus in the box, and lets them try again', async ({ page }) => {
-  await fakeSupabase(page, PAT)
+test('no reps yet says so, and a failed read says so with a way to try again', async ({ page }) => {
+  await fakeSupabase(page, { rows: [] })
   await page.goto('./')
-  await page.getByLabel('Work email').fill(EMAIL)
-  await page.getByLabel('Work email').press('Enter')
-  const code = page.getByLabel('6-digit code')
-  await expect(code).toBeFocused()
-  await code.fill('000000')
-  await code.press('Enter')
-  await expect(page.getByRole('alert')).toContainText('That code didn’t work')
-  // Still in the box, which points at the message, so retyping just works.
-  await expect(code).toBeFocused()
-  await expect(code).toHaveAttribute('aria-invalid', 'true')
-  await expect(code).toHaveAttribute('aria-describedby', 'signin-problem')
-  // Sending another says it went.
-  await page.getByRole('button', { name: 'send another' }).click()
-  await expect(page.getByRole('status').filter({ hasText: 'We sent a new email' })).toBeVisible()
-  await code.fill('123456')
-  await code.press('Enter')
-  await expect(page).toHaveURL(/#\/passport\/pat-rivera$/)
-  await expect(page.locator('#main')).toBeFocused()
-})
+  await expect(page.getByRole('heading', { name: 'No passports yet' })).toBeVisible()
+  await expect(page.getByText(/attendance import adds them/)).toBeVisible()
 
-test('signing out works even when the network drops', async ({ page }) => {
-  await fakeSupabase(page, PAT)
-  await page.goto('./')
-  await signInWithCode(page)
-  await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible()
-  await page.route('**/auth/v1/logout**', (route) => route.abort('internetdisconnected'))
-  await page.getByRole('button', { name: 'Sign out' }).click()
-  await expect(page.getByRole('heading', { name: 'Sign in to your passport' })).toBeVisible()
-  // And it sticks: a reload doesn't bring the passport back.
+  await page.unrouteAll({ behavior: 'ignoreErrors' })
+  await fakeSupabase(page, { ...ROSTER, fail: true })
   await page.reload()
-  await expect(page.getByRole('heading', { name: 'Sign in to your passport' })).toBeVisible()
-})
-
-test('signed in but not on the roster gets told, not someone else’s passport', async ({ page }) => {
-  await fakeSupabase(page, { rep: null, stamps: [] })
-  await page.goto('./')
-  await signInWithCode(page)
-  await expect(page.getByRole('heading', { name: 'No passport for this email yet' })).toBeVisible()
-  await expect(page.getByText(`You’re signed in as ${EMAIL}`)).toBeVisible()
-  await page.getByRole('button', { name: 'Sign out' }).first().click()
-  await expect(page.getByRole('heading', { name: 'Sign in to your passport' })).toBeVisible()
-})
-
-test('an email link that can’t sign in here explains why and offers the code', async ({ page }) => {
-  await fakeSupabase(page, { ...PAT, linkWorks: false })
-  await page.goto('./?code=already-used')
-  await expect(page.getByRole('alert')).toContainText('That sign-in link didn’t work here')
-  // The used code is taken out of the address.
-  await expect.poll(() => new URL(page.url()).searchParams.has('code')).toBe(false)
+  await expect(page.getByRole('alert')).toContainText('Couldn’t load the passport data')
+  await page.unrouteAll({ behavior: 'ignoreErrors' })
+  await fakeSupabase(page, ROSTER)
+  await page.getByRole('button', { name: 'Try again' }).click()
+  await expect(page.getByRole('heading', { name: 'Standings', exact: true })).toBeVisible()
 })
 
 test('?demo opens the demo even when Supabase is set up', async ({ page }) => {
-  const calls = await fakeSupabase(page, PAT)
+  const calls = await fakeSupabase(page, ROSTER)
   await page.goto('./?demo#/passport/hannah-kowalski')
   await expect(page.getByRole('button', { name: 'Demo', exact: true })).toBeVisible()
   await expect(page.getByLabel('Passport of')).toBeVisible()
@@ -143,7 +154,7 @@ test('?demo opens the demo even when Supabase is set up', async ({ page }) => {
 test('a service role key in config.js is refused and the demo runs instead', async ({ page }) => {
   const errors: string[] = []
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()))
-  const calls = await fakeSupabase(page, PAT, SERVICE)
+  const calls = await fakeSupabase(page, ROSTER, SERVICE)
   await page.goto('./')
   await expect(page.getByRole('button', { name: 'Demo', exact: true })).toBeVisible()
   expect(errors.some((e) => e.includes('service role key'))).toBe(true)
