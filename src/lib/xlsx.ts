@@ -5,14 +5,14 @@
 // every current browser have, so the same code runs in the import script
 // and in the tests.
 //
-// What it understands: the first visible sheet (or one named, hidden or
-// not), cells holding text (shared, inline or from a formula), numbers and
-// TRUE/FALSE. A cell it can't give a value for, an error like #N/A or a
-// formula saved without its result, comes back as an UnreadableCell rather
-// than a blank (see below). What it doesn't need, it skips: styles,
-// formats, merged cells and the like, so a date comes through as Excel's
-// day number. The old .xls format is a different thing entirely, and is
-// refused with a note to save it as .xlsx.
+// What it understands: the first visible sheet of cells, not a chart (or
+// one named, hidden or not), cells holding text (shared, inline or from a
+// formula), numbers and TRUE/FALSE. A cell it can't give a value for, an
+// error like #N/A or a formula saved without its result, comes back as an
+// UnreadableCell rather than a blank (see below). What it doesn't need, it
+// skips: styles, formats, merged cells and the like, so a date comes
+// through as Excel's day number. The old .xls format is a different thing
+// entirely, and is refused with a note to save it as .xlsx.
 //
 // Each XML part is read in one pass from start to end, and a row or column
 // past Excel's own limits is refused as soon as it's seen, so a damaged or
@@ -459,7 +459,7 @@ export interface Workbook {
   rows: Cell[][]
 }
 
-// The sheet named, or the first one Excel shows, as rows of cells. A cell
+// The sheet named, or the first sheet of cells Excel shows, as rows. A cell
 // that's empty is null; rows keep their place, so row 3 in Excel is rows[2]
 // here. Each row stops at its last cell, and the rows at the last one with
 // something in it.
@@ -472,21 +472,29 @@ export async function readXlsx(input: Uint8Array, sheetName?: string): Promise<W
   if (!workbook) throw new XlsxError('This zip isn’t an Excel workbook (no xl/workbook.xml).')
   const sheets = elements(workbook, 'xl/workbook.xml', 'sheet')
   if (!sheets.length) throw new XlsxError('This workbook has no sheets.')
-  // Asked for by name, any sheet will do. Otherwise it's the first one a
-  // person sees in Excel: a hidden sheet at the front is usually a list
-  // the others look things up in, not the data.
-  const wanted = sheetName
-    ? sheets.find((s) => s.name?.toLowerCase() === sheetName.toLowerCase())
-    : (sheets.find((s) => s.state !== 'hidden' && s.state !== 'veryHidden') ?? sheets[0])
-  if (!wanted) throw new XlsxError(`There’s no sheet called “${sheetName}”. The sheets are: ${sheets.map((s) => s.name).join(', ')}.`)
 
-  // The sheet's file, and the shared strings', through the workbook's
+  // Each sheet's file, and the shared strings', through the workbook's
   // relationships.
   const relsPart = 'xl/_rels/workbook.xml.rels'
   const rels = await readPart(input, entries, relsPart)
   const relationships = rels ? elements(rels, relsPart, 'Relationship') : []
-  const relId = wanted['r:id'] ?? Object.entries(wanted).find(([k]) => k.endsWith(':id'))?.[1]
-  const sheetTarget = relationships.find((r) => r.Id === relId)?.Target ?? `worksheets/sheet${sheets.indexOf(wanted) + 1}.xml`
+  const relationship = (s: Record<string, string>) => {
+    const id = s['r:id'] ?? Object.entries(s).find(([k]) => k.endsWith(':id'))?.[1]
+    return relationships.find((r) => r.Id === id)
+  }
+
+  // Asked for by name, any sheet will do. Otherwise it's the first sheet of
+  // cells a person sees in Excel: a hidden sheet at the front is usually a
+  // list the others look things up in, not the data, and a chart sheet in
+  // front has no cells at all.
+  const shown = (s: Record<string, string>) => s.state !== 'hidden' && s.state !== 'veryHidden'
+  const ofCells = (s: Record<string, string>) => relationship(s)?.Type?.endsWith('/worksheet') ?? true
+  const wanted = sheetName
+    ? sheets.find((s) => s.name?.toLowerCase() === sheetName.toLowerCase())
+    : (sheets.find((s) => shown(s) && ofCells(s)) ?? sheets.find(shown) ?? sheets[0])
+  if (!wanted) throw new XlsxError(`There’s no sheet called “${sheetName}”. The sheets are: ${sheets.map((s) => s.name).join(', ')}.`)
+
+  const sheetTarget = relationship(wanted)?.Target ?? `worksheets/sheet${sheets.indexOf(wanted) + 1}.xml`
   const stringsTarget = relationships.find((r) => r.Type?.endsWith('/sharedStrings'))?.Target ?? 'sharedStrings.xml'
   const target = resolveTarget('xl', sheetTarget)
   const sheetXml = await readPart(input, entries, target)
