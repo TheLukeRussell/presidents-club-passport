@@ -34,7 +34,7 @@ Make a new, empty project at [supabase.com](https://supabase.com/dashboard). Not
 
 ### 2. Run the migrations
 
-The six files in `supabase/migrations` create everything, in order. They only create and grant: nothing in them drops, truncates or deletes.
+The seven files in `supabase/migrations` create everything, in order. They only create, grant and revoke: nothing in them drops, truncates or deletes.
 
 | File | Creates |
 |---|---|
@@ -44,6 +44,7 @@ The six files in `supabase/migrations` create everything, in order. They only cr
 | `…190300_create_passport_counts_view.sql` | `passport_counts`: what the public passport reads. One row per rep listed by a file that isn't voided, with their slug, current name and team, a count for each kind (plus how many of the Club Express ones are for Fall), and `growth_target_met`. The counting runs in a function in the `passport_internal` schema, which the Data API doesn't serve, so the counts are all that leave. |
 | `…190400_create_posthog_reader.sql` | The `posthog_reader` login and the `posthog` schema it reads (no password set) |
 | `…190500_create_record_import.sql` | `record_import`, which the importer calls to write a whole file in one transaction: all of it goes in, or none of it does. Only the service role can call it, and it's the only way in: it runs with its owner's rights, so every row has passed its checks. |
+| `…190600_lock_down_rls_auto_enable.sql` | Nothing new. Newer Supabase projects come with their own `rls_auto_enable`, which switches row-level security on for every new table; anyone could call it through the API, and Supabase's security check warns about that. This takes that away from everyone but its owner. The automatic row-level security keeps working, and a project without it skips this. |
 
 Easiest: open the project's **SQL Editor**, paste each file in order and run it.
 
