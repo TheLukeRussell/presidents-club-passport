@@ -112,6 +112,8 @@ npm run import:passport -- --void 3d346fe3 --reason "Sent twice by mistake"     
 | Quota | `yes` or 1 once it's hit. Counts once. |
 | Growth target | `Met` or `Not met`. |
 
+A file with a password, or a sensitivity label that encrypts it, can't be read: save a copy without the password (or with a label that doesn't encrypt) and import that. A cell showing an error (`#N/A`) or a formula that was never calculated leaves its row out with the reason, so open such a file in Excel and save it first.
+
 `templates/passport-import-template.xlsx` has these headers, a how-to sheet and an example. Anyone who'd rather keep their own headers gets a column map in `import-maps/` instead (see [import-maps/README.md](import-maps/README.md)); a file with the template's headers needs none.
 
 **What it does:**

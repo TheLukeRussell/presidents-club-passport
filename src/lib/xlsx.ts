@@ -12,7 +12,9 @@
 // UnreadableCell rather than a blank (see below). What it doesn't need, it
 // skips: styles, formats, merged cells and the like, so a date comes
 // through as Excel's day number. The old .xls format is a different thing
-// entirely, and is refused with a note to save it as .xlsx.
+// entirely, and is refused with a note to save it as .xlsx; so is a file
+// with a password or an encrypting sensitivity label, with a note to save
+// an unprotected copy.
 //
 // Each XML part is read in one pass from start to end, and a row or column
 // past Excel's own limits is refused as soon as it's seen, so a damaged or
