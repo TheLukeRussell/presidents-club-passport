@@ -5,17 +5,17 @@
 -- (minimums met, standings) from these counts in src/lib/rules.ts.
 --
 -- Why a function under the view: anon and authenticated can't read the
--- tables at all (see the lock_down_passport_access migration). Even reading
--- only which activity each stamp is for would say which reps were at the
--- same event. So the counting runs inside a security definer function,
--- which runs as the tables' owner, and only its column list ever leaves it.
--- The function lives in passport_internal, a schema the Data API doesn't
--- serve, so nobody can call it directly. The view in public is how the
--- browser asks for it.
+-- tables at all (see the lock_down_passport_access migration): the import
+-- files, the emails and who sent what stay private. So the counting runs
+-- inside a security definer function, which runs as the tables' owner, and
+-- only its column list ever leaves it. The function lives in
+-- passport_internal, a schema the Data API doesn't serve, so nobody can call
+-- it directly. The view in public is how the browser asks for it.
 --
--- Every stamp counts. The stamps table refuses one dated after today, so
--- nothing can show up early. Club Express counts both of its sessions; the
--- activities table only allows the two set ones.
+-- The counts are the tally in rep_counts: what every import that hasn't
+-- been voided added. An import can't be dated after today, so nothing can
+-- show up early. The browser turns each count into that many stamps
+-- (src/data/live.ts).
 --
 -- This migration only creates things. Nothing here drops, truncates or
 -- deletes.
@@ -53,26 +53,23 @@ as $$
     r.slug,
     r.name,
     r.team,
-    (count(a.id) filter (where a.type = 'in_person_training'))::int,
-    (count(a.id) filter (where a.type = 'virtual_training'))::int,
-    (count(a.id) filter (where a.type = 'supplier_fair'))::int,
-    (count(a.id) filter (where a.type = 'hub_training'))::int,
-    (count(a.id) filter (where a.type = 'club_express'))::int,
-    -- Which of the two Club Express sessions a stamp is for matters on the
-    -- Spring day itself: a count of one could be Fall (Spring still to
-    -- come, so still on track) or Spring (Fall missed, so out of reach).
-    -- This says how many are for Fall; the rest are Spring. Both sessions
-    -- are set, program-wide events, so it says no more than the passport's
-    -- own on-track or out-of-reach line already does.
-    (count(a.id) filter (where a.type = 'club_express' and a.title = 'Club Express Fall'))::int,
-    (count(a.id) filter (where a.type = 'quota'))::int,
+    c.in_person_training,
+    c.virtual_training,
+    c.supplier_fair,
+    c.hub_training,
+    c.club_express_fall + c.club_express_spring,
+    -- Whether one of the Club Express stamps is for Fall (0 or 1). It
+    -- matters on the Spring day itself: a count of one could be Fall
+    -- (Spring still to come, so still on track) or Spring (Fall missed, so
+    -- out of reach). Both sessions are set, program-wide events, so it says
+    -- no more than the passport's own on-track or out-of-reach line.
+    c.club_express_fall,
+    c.quota,
     -- True or false once reported; null until then.
     g.met
   from public.reps r
-  left join public.stamps s on s.rep_id = r.id
-  left join public.activities a on a.id = s.activity_id
+  join public.rep_counts c on c.rep_id = r.id
   left join public.growth_targets g on g.rep_id = r.id
-  group by r.id, r.slug, r.name, r.team, g.met
 $$;
 
 revoke all on function passport_internal.passport_counts() from public, anon, authenticated, service_role;
@@ -98,7 +95,7 @@ select
 from passport_internal.passport_counts();
 
 comment on view public.passport_counts is
-  'Public: per rep, slug, name, team, a count of each kind of stamp (and how many Club Express stamps are for Fall), and the growth-target result (null until reported). No emails, event details or dates.';
+  'Public: per rep, slug, name, team, a count of each kind of activity (and whether one Club Express session is Fall), and the growth-target result (null until reported). No emails, files or dates.';
 
 revoke all on table public.passport_counts from anon, authenticated, service_role;
 grant select on table public.passport_counts to anon, authenticated, service_role;

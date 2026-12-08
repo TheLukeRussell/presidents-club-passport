@@ -2,13 +2,15 @@
 -- as a data warehouse source, for dashboards.
 --
 -- In PostHog, add a Postgres source with schema "posthog" and user
--- posthog_reader. That schema holds five views with the passport's own
--- names, reps, activities, stamps, growth_targets and rep_progress, and the
--- same columns as the real tables, except that reps has no email.
+-- posthog_reader. That schema holds six views with the passport's own names:
+-- reps, imports, contributions, growth_reports, growth_targets and
+-- rep_progress, with the same columns as the real ones, except that reps has
+-- no email and imports has no file name or fingerprints.
 --
 -- What posthog_reader can do: SELECT, on those views and on the same columns
--- of the real tables underneath them. Never reps.email, never a write, and
--- nothing outside the passport tables. The grants are what stop writes; its
+-- of the real tables underneath them. Never reps.email, an import's file
+-- name or fingerprints, never a write, and nothing outside the passport
+-- tables. The grants are what stop writes; its
 -- sessions are also read-only by default, as a setting the role could change
 -- for itself, so treat that as a seatbelt rather than the lock.
 --
@@ -43,13 +45,17 @@ alter role posthog_reader set default_transaction_read_only = on;
 alter role posthog_reader set statement_timeout = '60s';
 
 -- The real tables ----------------------------------------------------------------
--- Every column except reps.email. Row-level security stays on, and a role
+-- Every column the views below show, and the ones rep_counts and
+-- growth_targets need to add the tally up. Never reps.email, an import's
+-- file name or its fingerprints. Row-level security stays on, and a role
 -- that doesn't bypass it sees no rows unless a policy names it, so each table
 -- gets one that lets posthog_reader read every row.
 
 grant usage on schema public to posthog_reader;
-grant select (id, slug, name, team, company, created_at) on table public.reps to posthog_reader;
-grant select on table public.activities, public.stamps, public.growth_targets, public.rep_progress to posthog_reader;
+grant select (id, slug, name, team, company, created_at, updated_at) on table public.reps to posthog_reader;
+grant select (id, contributor, as_of, row_count, imported_at, voided_at, void_reason) on table public.imports to posthog_reader;
+grant select on table public.contributions, public.growth_reports to posthog_reader;
+grant select on table public.rep_counts, public.growth_targets, public.rep_progress to posthog_reader;
 
 create policy "PostHog can read all reps"
 on public.reps
@@ -57,20 +63,20 @@ for select
 to posthog_reader
 using (true);
 
-create policy "PostHog can read all activities"
-on public.activities
+create policy "PostHog can read all imports"
+on public.imports
 for select
 to posthog_reader
 using (true);
 
-create policy "PostHog can read all stamps"
-on public.stamps
+create policy "PostHog can read all contributions"
+on public.contributions
 for select
 to posthog_reader
 using (true);
 
-create policy "PostHog can read all growth targets"
-on public.growth_targets
+create policy "PostHog can read all growth reports"
+on public.growth_reports
 for select
 to posthog_reader
 using (true);
@@ -90,25 +96,33 @@ revoke all on schema posthog from public, anon, authenticated, service_role;
 create view posthog.reps
 with (security_invoker = true)
 as
-select id, slug, name, team, company, created_at
+select id, slug, name, team, company, created_at, updated_at
 from public.reps;
 
-create view posthog.activities
+-- Each file: who sent it, the day it covers up to, and whether it was
+-- voided. With contributions, that gives progress over the year.
+create view posthog.imports
 with (security_invoker = true)
 as
-select id, type, title, supplier, location, event_date, created_at
-from public.activities;
+select id, contributor, as_of, row_count, imported_at, voided_at, void_reason
+from public.imports;
 
-create view posthog.stamps
+create view posthog.contributions
 with (security_invoker = true)
 as
-select id, rep_id, activity_id, earned_at, source, created_at
-from public.stamps;
+select id, import_id, rep_id, kind, amount, created_at
+from public.contributions;
+
+create view posthog.growth_reports
+with (security_invoker = true)
+as
+select id, import_id, rep_id, met, reported_on, created_at
+from public.growth_reports;
 
 create view posthog.growth_targets
 with (security_invoker = true)
 as
-select rep_id, met, reported_on, source, created_at, updated_at
+select rep_id, met, reported_on, import_id
 from public.growth_targets;
 
 create view posthog.rep_progress
@@ -127,11 +141,12 @@ select
 from public.rep_progress;
 
 comment on view posthog.reps is 'public.reps without email.';
-comment on view posthog.activities is 'public.activities, as is.';
-comment on view posthog.stamps is 'public.stamps, as is.';
-comment on view posthog.growth_targets is 'public.growth_targets, as is.';
+comment on view posthog.imports is 'public.imports without the file name or fingerprints.';
+comment on view posthog.contributions is 'public.contributions, as is. Count only rows whose import isn''t voided.';
+comment on view posthog.growth_reports is 'public.growth_reports, as is: every report.';
+comment on view posthog.growth_targets is 'public.growth_targets, as is: the result that counts, per rep.';
 comment on view posthog.rep_progress is 'public.rep_progress, as is.';
 
-revoke all on table posthog.reps, posthog.activities, posthog.stamps, posthog.growth_targets, posthog.rep_progress from public, anon, authenticated, service_role;
+revoke all on table posthog.reps, posthog.imports, posthog.contributions, posthog.growth_reports, posthog.growth_targets, posthog.rep_progress from public, anon, authenticated, service_role;
 grant usage on schema posthog to posthog_reader;
-grant select on table posthog.reps, posthog.activities, posthog.stamps, posthog.growth_targets, posthog.rep_progress to posthog_reader;
+grant select on table posthog.reps, posthog.imports, posthog.contributions, posthog.growth_reports, posthog.growth_targets, posthog.rep_progress to posthog_reader;

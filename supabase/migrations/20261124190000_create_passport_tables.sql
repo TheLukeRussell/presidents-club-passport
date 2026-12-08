@@ -1,17 +1,28 @@
--- The tables the passport reads: who the reps are, what they can earn a stamp
--- for, which stamps each rep has, and each rep's supplier growth-target
--- result. Supabase is the source of truth for all of them. The static
--- public/data/passport.json stays as the demo's fallback.
+-- The tables the passport reads: who the reps are, the files their numbers
+-- came in on, what each file added for each rep, and each supplier
+-- growth-target report. Supabase is the source of truth for all of them.
+-- The static public/data/passport.json stays as the demo's fallback.
 --
--- Names are kept plain and lowercase (reps, activities, stamps, rep_id,
--- earned_at) because PostHog reads them as a Postgres source, through
--- same-named views in the posthog schema (see the create_posthog_reader
--- migration), and they show up there as-is.
+-- The data comes from a handful of people, each sending a spreadsheet with
+-- one row per rep and a column per kind of activity: how many new ones
+-- since their last file. So the database is a running tally, not a list
+-- of events:
+--   - imports: one row per file, with who sent it and a fingerprint, so the
+--     same file can never count twice.
+--   - contributions: what each file added for each rep and kind, like
+--     "+2 supplier fairs". A rep's count is the sum of these.
+--   - growth_reports: each supplier growth-target result as it came in. The
+--     latest one counts.
+-- Nothing is ever deleted. A file that was wrong is voided (one flag on its
+-- row in imports) and everything it added stops counting. A single wrong
+-- number is put right by a correction in a later file, like "-1".
 --
--- The passport itself only ever shows counts: how many of each kind of stamp
--- a rep has. The event names, suppliers, places and dates stay in here, so
--- every stamp can be traced back to the event it came from, and the importer
--- can tell an event it's seen before from a new one.
+-- Names are kept plain and lowercase (reps, contributions, rep_id) because
+-- PostHog reads them, through same-named views in the posthog schema (see
+-- the create_posthog_reader migration), and they show up there as-is.
+--
+-- The passport itself only ever shows counts, so there are no event names,
+-- suppliers, places or dates anywhere in here.
 --
 -- This migration only creates things. Nothing here drops, truncates or
 -- deletes.
@@ -21,10 +32,10 @@
 create table public.reps (
   id uuid primary key default gen_random_uuid(),
   -- Always stored lowercased and trimmed, so one person can't end up with two
-  -- rows over "Jo.Smith@" and "jo.smith@". The check makes that a rule rather
-  -- than a habit, and lets the importer upsert on the plain column. Never
-  -- shown on the public passport.
+  -- rows over "Jo.Smith@" and "jo.smith@". It's how every file finds its rep.
+  -- Never shown on the public passport.
   email text not null,
+  -- First and last name, as the files give them.
   name text not null,
   -- The rep's passport address, from their name: jo-smith, or jo-smith-2 if
   -- that's taken. Filled in by the database when a rep is added (see
@@ -32,11 +43,13 @@ create table public.reps (
   -- working even if the name is corrected later.
   slug text not null,
   -- The business unit the rep sells for (Communications, POSB, NetSec, Cisco,
-  -- Federal). The standings filter by it.
+  -- Federal). The standings filter by it. Any file with a team column can
+  -- set it; the latest one wins.
   team text,
-  -- Optional. The brief asked for it, but nothing fills it yet.
+  -- Optional. Nothing fills it yet.
   company text,
   created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
   constraint reps_email_key unique (email),
   constraint reps_slug_key unique (slug),
   constraint reps_email_is_clean check (email = lower(btrim(email)) and email like '%_@_%'),
@@ -45,9 +58,9 @@ create table public.reps (
 );
 
 comment on table public.reps is 'One row per sales rep in the President''s Club program.';
-comment on column public.reps.email is 'Lowercased, trimmed. Used by the importer to match rows; never public.';
+comment on column public.reps.email is 'Lowercased, trimmed. How every import file finds its rep; never public.';
 comment on column public.reps.slug is 'Passport address, from the name. Set by the database when the rep is added.';
-comment on column public.reps.team is 'Business unit: Communications, POSB, NetSec, Cisco or Federal.';
+comment on column public.reps.team is 'Business unit: Communications, POSB, NetSec, Cisco or Federal. Latest file with a team wins.';
 comment on column public.reps.company is 'Optional. Not used by the passport yet.';
 
 -- Works out a new rep's slug from their name, unless one was given:
@@ -71,7 +84,7 @@ begin
   if new.slug is not null then
     return new;
   end if;
-  base := regexp_replace(normalize(lower(new.name), NFKD), '[\u0300-\u036f]', '', 'g');
+  base := regexp_replace(normalize(lower(new.name), NFKD), '[̀-ͯ]', '', 'g');
   base := translate(base, 'ıłøđð', 'ilodd');
   base := replace(replace(replace(replace(base, 'ß', 'ss'), 'æ', 'ae'), 'œ', 'oe'), 'þ', 'th');
   base := btrim(regexp_replace(base, '[^a-z0-9]+', '-', 'g'), '-');
@@ -92,155 +105,261 @@ create trigger reps_fill_slug
 before insert on public.reps
 for each row execute function public.reps_fill_slug();
 
--- It only ever runs as a trigger, so nobody needs to call it directly.
-revoke all on function public.reps_fill_slug() from public, anon, authenticated, service_role;
-
--- Activities -----------------------------------------------------------------
-
--- The six kinds of stamp. Only five have a minimum: virtual trainings earn a
--- stamp but don't count toward the four in-person ones. The sixth
--- requirement, the supplier growth target, isn't a stamp for an event: it's
--- a yes or no from an outside report, so it has its own table below.
-create table public.activities (
-  id uuid primary key default gen_random_uuid(),
-  type text not null,
-  title text not null,
-  -- The supplier who ran it, for trainings and Hub courses. Null for fairs,
-  -- Club Express and the quota.
-  supplier text,
-  -- City, for things that happen in a room.
-  location text,
-  -- The day it happened. Null for Hub courses, which are self-paced (each
-  -- rep's own completion day is on their stamp), and for the quota.
-  event_date date,
-  created_at timestamptz not null default now(),
-  constraint activities_type_check check (
-    type in ('in_person_training', 'virtual_training', 'supplier_fair', 'hub_training', 'club_express', 'quota')
-  ),
-  constraint activities_title_not_blank check (btrim(title) <> ''),
-  -- A Hub course is one row however many days people finish it on, and the
-  -- quota has no event day. Everything else is a dated event.
-  constraint activities_date_matches_type check ((type in ('hub_training', 'quota')) = (event_date is null)),
-  -- Club Express is two set sessions, so those are the only two it can be.
-  -- The same pairs as CLUB_EXPRESS in src/config.ts: change both together.
-  -- Without this, a session added by hand on the wrong day could count
-  -- before it happened.
-  constraint activities_club_express_sessions check (
-    type <> 'club_express'
-    or (title, event_date) in (('Club Express Fall', date '2026-10-14'), ('Club Express Spring', date '2027-06-17'))
-  ),
-  -- One row per event, so the importer can safely run twice. NULLS NOT
-  -- DISTINCT makes two undated rows with the same type and title (the same
-  -- Hub course) clash too, which plain UNIQUE would let through.
-  constraint activities_identity_key unique nulls not distinct (type, title, event_date)
-);
-
-comment on table public.activities is 'Everything a rep can earn a stamp for: trainings, fairs, Hub courses, Club Express sessions and the quota.';
-comment on column public.activities.type is 'in_person_training, virtual_training, supplier_fair, hub_training, club_express or quota.';
-comment on column public.activities.event_date is 'Day of the event. Null for self-paced Hub courses and the quota.';
-
--- Stamps ---------------------------------------------------------------------
-
-create table public.stamps (
-  id uuid primary key default gen_random_uuid(),
-  rep_id uuid not null references public.reps (id),
-  activity_id uuid not null references public.activities (id),
-  -- The day they attended or finished it. A date, not a timestamp: the sheet
-  -- records days, and a timestamp can slip a day between time zones.
-  earned_at date not null,
-  -- How the stamp got here. scan is kept for a future check-in flow; nothing
-  -- writes it yet. import is the attendance CSV; admin is set by hand (the
-  -- quota is always admin).
-  source text not null,
-  created_at timestamptz not null default now(),
-  constraint stamps_source_check check (source in ('scan', 'import', 'admin')),
-  -- One stamp per rep per activity. The same Hub course finished twice still
-  -- counts once.
-  constraint stamps_rep_activity_key unique (rep_id, activity_id)
-);
-
--- The unique key already covers lookups by rep. This one covers "who has a
--- stamp for this event".
-create index stamps_activity_id_idx on public.stamps (activity_id);
-
-comment on table public.stamps is 'One row per stamp a rep has earned. Unique on rep_id + activity_id.';
-comment on column public.stamps.earned_at is 'Day attended or completed. Never after today (US Eastern).';
-comment on column public.stamps.source is 'scan, import or admin. Quota stamps are always admin.';
-
--- Three rules every stamp follows, checked in the database so no import path
--- can get them wrong:
---   - The quota is set by an admin, so its stamp says so.
---   - Nobody earns a stamp before the event happened. A Club Express Spring
---     stamp dated in November would otherwise count months early.
---   - Nobody earns a stamp dated after today, US Eastern, where the program
---     is run from. The public passport counts every stamp it can see, so a
---     mistyped year can't put one in early.
-create function public.stamps_follow_the_rules()
-returns trigger
-language plpgsql
-set search_path = ''
-as $$
-declare
-  activity record;
-  today date := (now() at time zone 'America/New_York')::date;
-begin
-  select a.type, a.event_date into activity from public.activities a where a.id = new.activity_id;
-  if activity.type = 'quota' and new.source <> 'admin' then
-    raise exception 'A sales growth quota stamp is set by an admin, so its source has to be admin (got %).', new.source;
-  end if;
-  if activity.event_date is not null and new.earned_at < activity.event_date then
-    raise exception 'A stamp can''t be earned before its event: % is before %.', new.earned_at, activity.event_date;
-  end if;
-  if new.earned_at > today then
-    raise exception 'A stamp can''t be dated after today: % is after %.', new.earned_at, today;
-  end if;
-  return new;
-end;
-$$;
-
-create trigger stamps_follow_the_rules
-before insert or update of source, activity_id, earned_at on public.stamps
-for each row execute function public.stamps_follow_the_rules();
-
--- It only ever runs as a trigger, so nobody needs to call it directly.
-revoke all on function public.stamps_follow_the_rules() from public, anon, authenticated, service_role;
-
--- Supplier growth targets ------------------------------------------------------
-
--- The sixth requirement: did the rep hit their supplier growth target? It
--- comes from an outside report once the fiscal year closes, as a plain yes
--- or no per rep. One row per rep. A later report replaces the result
--- (the importer updates the row), so a correction can take it away again;
--- nothing is ever deleted. No row means it hasn't been reported yet.
-create table public.growth_targets (
-  rep_id uuid primary key references public.reps (id),
-  met boolean not null,
-  -- The day this result was reported.
-  reported_on date not null default ((now() at time zone 'America/New_York')::date),
-  -- import is the importer; admin is set by hand.
-  source text not null default 'import',
-  created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now(),
-  constraint growth_targets_source_check check (source in ('import', 'admin'))
-);
-
-comment on table public.growth_targets is 'Supplier growth target, met or not, per rep, from an outside report. Latest report wins; no row means not reported yet.';
-comment on column public.growth_targets.met is 'True if the rep hit their supplier growth target.';
-
--- Keeps updated_at honest whoever changes the row.
-create function public.growth_targets_touch()
+-- Keeps updated_at honest whoever changes the row, and keeps the slug put:
+-- it's the rep's public address, so a corrected name doesn't move it.
+create function public.reps_on_update()
 returns trigger
 language plpgsql
 set search_path = ''
 as $$
 begin
+  new.slug := old.slug;
   new.updated_at := now();
   return new;
 end;
 $$;
 
-create trigger growth_targets_touch
-before update on public.growth_targets
-for each row execute function public.growth_targets_touch();
+create trigger reps_on_update
+before update on public.reps
+for each row execute function public.reps_on_update();
 
-revoke all on function public.growth_targets_touch() from public, anon, authenticated, service_role;
+-- Imports ----------------------------------------------------------------------
+
+-- One row per file that's been imported. The same file can't go in twice
+-- (file_sha256 is unique), which matters because every file only says
+-- what's new: importing one twice would count it twice.
+create table public.imports (
+  id uuid primary key default gen_random_uuid(),
+  -- Who sent it, as named when it was imported: shannon, fairs-team. Each
+  -- contributor's column map lives in import-maps/ in the repo.
+  contributor text not null,
+  -- The file's name, for the record.
+  file_name text not null,
+  -- A fingerprint of the file's bytes. The same file twice is refused.
+  file_sha256 text not null,
+  -- A fingerprint of what the file says, rep by rep. A copy that was opened
+  -- and saved again gets new bytes but the same content, so the importer
+  -- warns about a repeat before it goes in.
+  content_sha256 text not null,
+  -- The day the file covers up to. It can't be after today, so nothing
+  -- counts early (see imports_follow_the_rules below).
+  as_of date not null default ((now() at time zone 'America/New_York')::date),
+  -- How many rep rows the file had.
+  row_count int not null,
+  imported_at timestamptz not null default now(),
+  -- Set when a file turns out to be wrong: everything it added stops
+  -- counting, and it stays here on the record. Once voided, it stays voided.
+  voided_at timestamptz,
+  void_reason text,
+  constraint imports_file_sha256_key unique (file_sha256),
+  constraint imports_contributor_is_clean check (contributor ~ '^[a-z0-9]+(-[a-z0-9]+)*$'),
+  constraint imports_fingerprints_look_right check (file_sha256 ~ '^[0-9a-f]{64}$' and content_sha256 ~ '^[0-9a-f]{64}$'),
+  constraint imports_row_count_not_negative check (row_count >= 0),
+  constraint imports_void_has_a_reason check ((voided_at is null) = (void_reason is null)),
+  constraint imports_void_reason_not_blank check (void_reason is null or btrim(void_reason) <> '')
+);
+
+create index imports_content_sha256_idx on public.imports (content_sha256);
+
+comment on table public.imports is 'One row per imported file. Unique on file_sha256, so a file can''t count twice. voided_at set means it no longer counts.';
+comment on column public.imports.as_of is 'The day the file covers up to. Never after today (US Eastern).';
+comment on column public.imports.voided_at is 'Set when the file was wrong: everything it added stops counting. Never unset.';
+
+-- Two rules for every import, checked in the database so no path can get
+-- them wrong:
+--   - It can't be dated after today, US Eastern, where the program is run
+--     from. The public passport counts everything it can see, so a mistyped
+--     year can't put numbers in early.
+--   - Once voided, it stays voided, and nothing else about it changes. A
+--     wrong file is put right by voiding it and importing a corrected one.
+create function public.imports_follow_the_rules()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+declare
+  today date := (now() at time zone 'America/New_York')::date;
+begin
+  if tg_op = 'INSERT' then
+    if new.as_of > today then
+      raise exception 'An import can''t be dated after today: % is after %.', new.as_of, today;
+    end if;
+    if new.voided_at is not null then
+      raise exception 'An import can''t arrive already voided.';
+    end if;
+    return new;
+  end if;
+  if old.voided_at is not null then
+    raise exception 'This import was voided on % and stays that way. Import a corrected file instead.', old.voided_at;
+  end if;
+  if (new.id, new.contributor, new.file_name, new.file_sha256, new.content_sha256, new.as_of, new.row_count, new.imported_at)
+     is distinct from (old.id, old.contributor, old.file_name, old.file_sha256, old.content_sha256, old.as_of, old.row_count, old.imported_at) then
+    raise exception 'An import can only be voided, not changed.';
+  end if;
+  return new;
+end;
+$$;
+
+create trigger imports_follow_the_rules
+before insert or update on public.imports
+for each row execute function public.imports_follow_the_rules();
+
+-- Contributions ------------------------------------------------------------------
+
+-- What each file added for each rep: one row per rep per kind of activity,
+-- like "+2 supplier_fair". A rep's count for a kind is the sum of these
+-- from files that haven't been voided, never below zero. A negative amount
+-- is a correction ("-1": one fair too many last time).
+--
+-- The kinds:
+--   in_person_training   supplier trainings in person; four are needed
+--   virtual_training     supplier trainings online; they earn a stamp but
+--                        don't count toward the four
+--   supplier_fair        two are needed
+--   hub_training         Hub courses; two are needed
+--   club_express_fall    the two set Club Express sessions, as 1 (or -1 to
+--   club_express_spring  take one back); both are needed
+--   quota                the sales growth quota, as 1 (or -1)
+-- The supplier growth target is a met/not met result, not a count, so it
+-- has growth_reports below.
+create table public.contributions (
+  id uuid primary key default gen_random_uuid(),
+  import_id uuid not null references public.imports (id),
+  rep_id uuid not null references public.reps (id),
+  kind text not null,
+  amount int not null,
+  created_at timestamptz not null default now(),
+  constraint contributions_kind_check check (
+    kind in ('in_person_training', 'virtual_training', 'supplier_fair', 'hub_training', 'club_express_fall', 'club_express_spring', 'quota')
+  ),
+  -- Zero adds nothing, so it isn't stored. Fifty a time is more than any
+  -- real file holds: a bigger number is a typo, not a busy month.
+  constraint contributions_amount_check check (amount <> 0 and amount between -50 and 50),
+  -- A session or the quota is had or not: one at a time, either way.
+  constraint contributions_once_kinds_are_one check (kind not in ('club_express_fall', 'club_express_spring', 'quota') or amount in (-1, 1)),
+  -- One number per rep per kind per file.
+  constraint contributions_import_rep_kind_key unique (import_id, rep_id, kind)
+);
+
+create index contributions_rep_id_idx on public.contributions (rep_id);
+
+comment on table public.contributions is 'What each import added per rep and kind. Counts are sums over imports that aren''t voided.';
+comment on column public.contributions.amount is 'How many more (or fewer, for a correction). Sessions and the quota are 1 or -1.';
+
+-- Club Express is two set sessions, so neither can be credited before its
+-- day: a file dated before the Spring session can't say a rep went to it.
+-- The same days as CLUB_EXPRESS in src/config.ts: change both together. And
+-- nothing can be added to a file that's been voided.
+create function public.contributions_follow_the_rules()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+declare
+  file record;
+begin
+  select i.as_of, i.voided_at into file from public.imports i where i.id = new.import_id;
+  if file.voided_at is not null then
+    raise exception 'That import was voided, so nothing more can be added to it.';
+  end if;
+  if new.kind = 'club_express_fall' and file.as_of < date '2026-10-14' then
+    raise exception 'Club Express Fall is on 2026-10-14, after this file''s date (%).', file.as_of;
+  end if;
+  if new.kind = 'club_express_spring' and file.as_of < date '2027-06-17' then
+    raise exception 'Club Express Spring is on 2027-06-17, after this file''s date (%).', file.as_of;
+  end if;
+  return new;
+end;
+$$;
+
+create trigger contributions_follow_the_rules
+before insert on public.contributions
+for each row execute function public.contributions_follow_the_rules();
+
+-- Supplier growth targets ---------------------------------------------------------
+
+-- The sixth requirement: did the rep hit their supplier growth target? It
+-- comes from an outside report once the fiscal year closes, as a plain yes
+-- or no per rep, on an import file like everything else. Every report is
+-- kept; the one that counts is the latest (by report day, then by when it
+-- was imported) from a file that hasn't been voided. So a later report can
+-- take a target away or give it back, and voiding a wrong file brings back
+-- what was there before it. No report yet means not reported.
+create table public.growth_reports (
+  id uuid primary key default gen_random_uuid(),
+  import_id uuid not null references public.imports (id),
+  rep_id uuid not null references public.reps (id),
+  met boolean not null,
+  -- The day it was reported: the file's as_of.
+  reported_on date not null,
+  created_at timestamptz not null default now(),
+  -- One result per rep per file.
+  constraint growth_reports_import_rep_key unique (import_id, rep_id)
+);
+
+create index growth_reports_rep_id_idx on public.growth_reports (rep_id);
+
+comment on table public.growth_reports is 'Every supplier growth-target report. The latest from a file that isn''t voided counts (see growth_targets).';
+
+-- The growth target that counts for each rep: their latest report from a
+-- file that hasn't been voided. A rep with none isn't here. security_invoker,
+-- so it runs with the reader's own rights.
+create view public.growth_targets
+with (security_invoker = true)
+as
+select distinct on (g.rep_id)
+  g.rep_id,
+  g.met,
+  g.reported_on,
+  g.import_id
+from public.growth_reports g
+join public.imports i on i.id = g.import_id
+where i.voided_at is null
+order by g.rep_id, g.reported_on desc, i.imported_at desc;
+
+comment on view public.growth_targets is 'Per rep, the supplier growth-target result that counts: the latest report from a file that isn''t voided.';
+
+-- Counts -------------------------------------------------------------------------
+
+-- Each rep's count for each kind: the sum of what every file that hasn't
+-- been voided added, never below zero. Sessions and the quota top out at
+-- one. Every rep is here, with zeros if nothing's come in for them yet.
+-- The one place the tally is added up: the public passport_counts view and
+-- rep_progress both read it. security_invoker, like the rest.
+create view public.rep_counts
+with (security_invoker = true)
+as
+with totals as (
+  select
+    c.rep_id,
+    sum(c.amount) filter (where c.kind = 'in_person_training') as in_person_training,
+    sum(c.amount) filter (where c.kind = 'virtual_training') as virtual_training,
+    sum(c.amount) filter (where c.kind = 'supplier_fair') as supplier_fair,
+    sum(c.amount) filter (where c.kind = 'hub_training') as hub_training,
+    sum(c.amount) filter (where c.kind = 'club_express_fall') as club_express_fall,
+    sum(c.amount) filter (where c.kind = 'club_express_spring') as club_express_spring,
+    sum(c.amount) filter (where c.kind = 'quota') as quota
+  from public.contributions c
+  join public.imports i on i.id = c.import_id
+  where i.voided_at is null
+  group by c.rep_id
+)
+select
+  r.id as rep_id,
+  greatest(coalesce(t.in_person_training, 0), 0)::int as in_person_training,
+  greatest(coalesce(t.virtual_training, 0), 0)::int as virtual_training,
+  greatest(coalesce(t.supplier_fair, 0), 0)::int as supplier_fair,
+  greatest(coalesce(t.hub_training, 0), 0)::int as hub_training,
+  least(greatest(coalesce(t.club_express_fall, 0), 0), 1)::int as club_express_fall,
+  least(greatest(coalesce(t.club_express_spring, 0), 0), 1)::int as club_express_spring,
+  least(greatest(coalesce(t.quota, 0), 0), 1)::int as quota
+from public.reps r
+left join totals t on t.rep_id = r.id;
+
+comment on view public.rep_counts is 'Per rep and kind: the sum of contributions from imports that aren''t voided, never below zero; sessions and the quota top out at 1.';
+
+-- The functions above only ever run as triggers, so nobody needs to call
+-- them directly. Supabase can grant new functions in public to the API
+-- roles by default, so take that away.
+revoke all on function public.reps_fill_slug(), public.reps_on_update(), public.imports_follow_the_rules(), public.contributions_follow_the_rules()
+  from public, anon, authenticated, service_role;
