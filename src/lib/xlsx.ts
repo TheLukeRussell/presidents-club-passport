@@ -384,7 +384,8 @@ function sheetRows(xml: string, part: string, sheet: string, strings: string[]):
         if (value !== null || cell.column < row.length) row[cell.column] = value
         if (value !== null && value !== '') last = Math.max(last, rowIndex)
         cell = null
-      } else if (name === 'v' || name === 'f') into = null
+      } else if (!cell) return // as in open, nothing outside a cell counts
+      else if (name === 'v' || name === 'f') into = null
       else if (name === 'is') inInline = false
       else if (name === 'rPh') phonetic--
       else if (name === 't') inText = false

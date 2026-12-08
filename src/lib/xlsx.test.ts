@@ -185,8 +185,10 @@ describe('readXlsx', () => {
   })
 
   it('reads as far as Excel goes, without making rows for cells that are empty', async () => {
-    // A styled but empty cell at XFD1048576 stretches nothing.
+    // A styled but empty cell at XFD1048576 stretches nothing, and nor do
+    // 400 rows that each have one at XFD (that would be 6.5 million cells).
     expect((await timed('Empty corner')).book?.rows).toEqual([['Email']])
+    expect((await timed('Styled to XFD')).book?.rows).toEqual(Array.from({ length: 400 }, (_, i) => [i + 1]))
     // A value there keeps its place: row 1,048,576, column XFD.
     const corner = (await timed('Corner')).book!.rows
     expect(corner).toHaveLength(1_048_576)
