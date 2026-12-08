@@ -172,7 +172,8 @@ create table public.imports (
   constraint imports_fingerprints_look_right check (file_sha256 ~ '^[0-9a-f]{64}$' and content_sha256 ~ '^[0-9a-f]{64}$'),
   constraint imports_row_count_not_negative check (row_count >= 0),
   constraint imports_void_has_a_reason check ((voided_at is null) = (void_reason is null)),
-  constraint imports_void_reason_not_blank check (void_reason is null or btrim(void_reason) <> '')
+  -- A reason has to say something: not just spaces, tabs or line breaks.
+  constraint imports_void_reason_not_blank check (void_reason is null or void_reason ~ '\S')
 );
 
 create index imports_content_sha256_idx on public.imports (content_sha256);
