@@ -199,15 +199,29 @@ function createTilt(): Tilt {
     if (grip?.touch) event.preventDefault()
   }
 
+  // A press on the book mustn't start selecting its text: a drag from there
+  // picks the book up, and a selection growing under it repaints every
+  // frame. Selection starts the moment the button goes down, before the
+  // press counts as a tilt, so it's turned away for any press on a page,
+  // not only once the book is held. This used to be user-select: none on
+  // the held book, but changing that style made Chrome repaint every page
+  // as the book was lifted and set down, and the stamps flickered. Turning
+  // selectstart away changes nothing on the page.
+  const onSelectStart = (event: Event) => {
+    if (grip) event.preventDefault()
+  }
+
   return {
     ref(node) {
       if (!node) return undefined
       el = node
       node.addEventListener('touchmove', onTouchMove, { passive: false })
       node.addEventListener('contextmenu', onContextMenu)
+      node.addEventListener('selectstart', onSelectStart)
       return () => {
         node.removeEventListener('touchmove', onTouchMove)
         node.removeEventListener('contextmenu', onContextMenu)
+        node.removeEventListener('selectstart', onSelectStart)
         window.clearTimeout(holdTimer)
         grip = null
         rest()

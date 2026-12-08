@@ -320,6 +320,8 @@ export function PassportScreen() {
         }}
       >
         <Book view={view} spread={spread} reduced={reduced} render={render} takeFocusPage={takeFocusPage} />
+        {/* Shows the closed hand while the book is held (PassportScreen.css). */}
+        <div className="passport__grip" aria-hidden="true" />
       </div>
 
       {/* At either end the button stays focusable (aria-disabled, not

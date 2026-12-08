@@ -1320,3 +1320,50 @@ test('a growth target that comes in not met seals the quota and puts the rep out
   await expect(data.locator('.data__quota')).toContainText('Growth not met')
   expect(await bookHeight()).toBeLessThanOrEqual(before + 0.5)
 })
+
+// Picking the book up and setting it down mustn't repaint it. Chrome draws
+// the held book as one layer and only moves it; a style change inside it
+// (user-select or the cursor, once) made it repaint every page on the way
+// up and the way down, and the stamps flickered and changed weight as it
+// moved. Chrome reports how many times it has painted each layer.
+test('picking up the book and setting it down doesn’t repaint it', async ({ page, browserName }, info) => {
+  test.skip(browserName !== 'chromium' || info.project.name.startsWith('phone'), 'Chrome with a mouse: it reports its layers')
+  await page.goto('./#/passport/jordan-hale?page=3')
+  await expect(shown(page).locator('.page').first()).toBeVisible()
+  await still(page)
+  const cdp = await page.context().newCDPSession(page)
+  const { root } = await cdp.send('DOM.getDocument', { depth: 0 })
+  const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: root.nodeId, selector: '.passport__stage' })
+  const { node } = await cdp.send('DOM.describeNode', { nodeId })
+  let layers: { backendNodeId?: number; paintCount: number }[] = []
+  cdp.on('LayerTree.layerTreeDidChange', (event) => {
+    if (event.layers) layers = event.layers
+  })
+  await cdp.send('LayerTree.enable')
+  // Anything outside the book that changes makes Chrome send the layers
+  // again; the book's own count is what's checked.
+  const paints = async () => {
+    await page.evaluate(() => (document.body.dataset.nudge = String(Math.random())))
+    await page.waitForTimeout(300)
+    return layers.find((l) => l.backendNodeId === node.backendNodeId)?.paintCount
+  }
+  // The baseline is taken with the mouse already resting on the book, so
+  // only picking it up and setting it down are measured.
+  const box = (await shown(page).locator('.page').first().boundingBox())!
+  const x = box.x + box.width / 2
+  const y = box.y + 200
+  await page.mouse.move(x, y)
+  await paints()
+  const before = await paints()
+  expect(before, 'the book has its own layer at rest').toBeDefined()
+
+  await page.mouse.down()
+  await page.mouse.move(x + 120, y + 40, { steps: 10 })
+  await expect(page.locator('.passport__stage')).toHaveClass(/is-held/)
+  expect(await paints(), 'picking it up repainted the book').toBe(before)
+  await page.mouse.up()
+  await expect(page.locator('.passport__stage')).not.toHaveClass(/is-lit/, { timeout: 5000 })
+  expect(await paints(), 'setting it down repainted the book').toBe(before)
+  // And the drag didn't select any text on the way.
+  expect(await page.evaluate(() => String(window.getSelection()))).toBe('')
+})

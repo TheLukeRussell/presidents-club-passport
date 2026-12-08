@@ -37,24 +37,37 @@
 /* While it's held or settling, useTilt sets the stage's transform every
    frame. Its own layer makes that a compositor-only change. At rest there's
    no transform at all, so nothing here touches the layout. The origin is
-   the middle of the stage, which is the middle of whatever's showing. */
+   the middle of the stage, which is the middle of whatever's showing.
+   The layer is kept the whole time a passport is open, not only while it's
+   held. Making it when the book was picked up and dropping it when it
+   settled meant Chrome redrew the whole spread both times, drawing the
+   stamps' lines differently in the new layer: they flickered and thinned
+   the moment the book was lifted, and again as it came to rest. Under
+   reduced motion the book never tilts, so it doesn't need one. */
 .passport__stage.is-lit { will-change: transform; }
+@media (prefers-reduced-motion: no-preference) {
+  .passport__stage { will-change: transform; }
+}
 
-/* Dragging the book shouldn't select its text. Only while it's held, so the
-   rest of the time the text can still be selected and copied. Set on the
-   stage alone, since it carries down to everything inside. */
-.passport__stage.is-held { -webkit-user-select: none; user-select: none; }
+/* Picking the book up mustn't change any style inside it. Switching off
+   text selection or changing the cursor on the book changes every page
+   under it, and Chrome then repaints the whole spread, the moment it's
+   lifted and again when it settles. That repaint was the stamps
+   flickering, and their lines changing weight, as the book moved. So
+   dragging doesn't select text because useTilt.ts turns selection away
+   while the book is held, not through user-select here. */
 
 /* The hand shows on the book itself: the pages, and the cover around its
    Open label, which keeps the pointer since a click there opens it. While
-   held it's a closed hand everywhere. Only the things that set their own
-   cursor are named, so picking the book up doesn't restyle every page. */
+   held it's a closed hand everywhere, set on the grip: an empty overlay on
+   top of the book that only takes the pointer while it's held. Nothing
+   under it changes, so nothing repaints. */
+.passport__stage { position: relative; }
+.passport__grip { position: absolute; inset: 0; z-index: var(--z-raised); pointer-events: none; }
 @media (hover: hover) and (pointer: fine) {
   .book__slot .page,
   .passport__stage .cover__open::before { cursor: grab; }
-  .passport__stage.is-held,
-  .passport__stage.is-held :is(.page, .cover__open, .slot, .activity__summary, .checklist__row),
-  .passport__stage.is-held .cover__open::before { cursor: grabbing; }
+  .passport__stage.is-held > .passport__grip { pointer-events: auto; cursor: grabbing; }
 }
 
 .passport__controls {
