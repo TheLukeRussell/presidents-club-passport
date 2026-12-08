@@ -214,6 +214,8 @@ describe('planImport', () => {
       { email: 'ben@example.com', name: 'Ben Cho', changes: [{ kind: 'supplier_fair', before: 0, after: 1 }, { kind: 'club_express_fall', before: 0, after: 1 }] },
       { email: 'cy@example.com', name: 'Cy Park', changes: [{ kind: 'in_person_training', before: 0, after: 4 }] },
     ])
+    // Ana's +2 brings her fairs back above zero, so nothing is left short.
+    expect(plan.belowZero).toEqual([])
     expect(plan.totals).toMatchObject({ in_person_training: 5, supplier_fair: 3, quota: 1, club_express_fall: 1 })
     expect(plan.payload).toEqual({
       contributor: 'fairs-team',
@@ -284,6 +286,23 @@ describe('planImport', () => {
     expect(same.payload.growth).toEqual([{ email: 'ana@example.com', met: true }])
   })
 
+  it('flags a correction that takes a total below zero, even when the passport shows no change', () => {
+    const plan = planImport(
+      file([
+        // Ben has no fairs to take away; Ana's are already -1 underneath.
+        ['ben@example.com', '', '', '', -1, '', '', '', ''],
+        ['ana@example.com', '', '', '', -1, -1, '', '', ''],
+      ]),
+      state,
+      META,
+    )
+    expect(plan.counts).toEqual([{ email: 'ana@example.com', name: 'Ana Lee', changes: [{ kind: 'quota', before: 1, after: 0 }] }])
+    expect(plan.belowZero).toEqual([
+      { email: 'ben@example.com', kind: 'supplier_fair', total: -1 },
+      { email: 'ana@example.com', kind: 'supplier_fair', total: -2 },
+    ])
+  })
+
   it('spots the same file, and the same numbers sent again unless that file was voided', () => {
     const rows = file([['ana@example.com', '', '', 1, '', '', '', '', '']])
     expect(planImport(rows, state, { ...META, fileSha256: 'f'.repeat(64) }).alreadyImported?.id).toBe('i1')
@@ -299,7 +318,7 @@ describe('planVoid', () => {
       { email: 'ana@example.com', sums: sums({ supplier_fair: 3, quota: 2 }) },
       { email: 'ben@example.com', sums: sums({ hub_training: 1 }) },
     ]
-    const changes = planVoid(
+    const { counts, belowZero } = planVoid(
       [
         { email: 'ana@example.com', name: 'Ana Lee', kind: 'supplier_fair', amount: 2 },
         // Two files said "Quota: yes", so voiding one leaves it.
@@ -308,10 +327,13 @@ describe('planVoid', () => {
       ],
       current,
     )
-    expect(changes).toEqual([
+    expect(counts).toEqual([
       { email: 'ana@example.com', name: 'Ana Lee', changes: [{ kind: 'supplier_fair', before: 3, after: 1 }] },
       { email: 'ben@example.com', name: 'Ben Cho', changes: [{ kind: 'hub_training', before: 1, after: 0 }] },
     ])
+    // Ben's Hub total was 1 only because a later -1 corrected this file's 2:
+    // once it stops counting, that -1 leaves him short.
+    expect(belowZero).toEqual([{ email: 'ben@example.com', kind: 'hub_training', total: -1 }])
   })
 })
 

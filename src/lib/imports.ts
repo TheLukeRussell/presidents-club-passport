@@ -304,6 +304,17 @@ export interface CountChange {
   changes: { kind: Kind; before: number; after: number }[]
 }
 
+// A rep whose total for a kind would end up below zero underneath. The
+// passport shows 0, but the shortfall stays: the next +1 for that kind only
+// brings it back up, and doesn't show. Usually it means a correction (a
+// negative amount) took away more than was there, or the file a correction
+// was correcting has been voided.
+export interface BelowZero {
+  email: string
+  kind: Kind
+  total: number // the raw sum after the change: -1, -2…
+}
+
 export interface GrowthChange {
   email: string
   met: boolean
@@ -316,6 +327,7 @@ export interface Plan {
   changedReps: RepChange[]
   nameDifferences: { email: string; file: string; database: string }[] // left alone unless --update-names
   counts: CountChange[]
+  belowZero: BelowZero[] // shortfalls this file would leave
   totals: Record<Kind, number> // what the file adds, by kind
   growth: GrowthChange[]
   skipped: string[] // rows the plan had to leave out
@@ -394,6 +406,7 @@ export function planImport(read: ReadResult, current: CurrentState, meta: Import
 
   const totals = empty()
   const counts: CountChange[] = []
+  const belowZero: BelowZero[] = []
   const contributions: RecordImportPayload['contributions'] = []
   for (const row of rows) {
     const raw = sumsByEmail.get(row.email) ?? empty()
@@ -406,6 +419,7 @@ export function planImport(read: ReadResult, current: CurrentState, meta: Import
       const before = clamp(kind, raw[kind])
       const after = clamp(kind, raw[kind] + amount)
       if (after !== before) changes.push({ kind, before, after })
+      if (raw[kind] + amount < 0) belowZero.push({ email: row.email, kind, total: raw[kind] + amount })
     }
     if (changes.length) counts.push({ email: row.email, name: row.name ?? repsByEmail.get(row.email)?.name ?? row.email, changes })
   }
@@ -428,6 +442,7 @@ export function planImport(read: ReadResult, current: CurrentState, meta: Import
     changedReps,
     nameDifferences,
     counts,
+    belowZero,
     totals,
     growth,
     skipped,
@@ -454,17 +469,24 @@ export const planIsEmpty = (plan: Plan) =>
 // What voiding an import would take out of each rep's counts: the raw sums
 // without that file's amounts, kept at zero or above the way the tally
 // keeps them. So if two files both said "Quota: yes", voiding one leaves it.
-export function planVoid(contributions: { email: string; name: string; kind: Kind; amount: number }[], current: CurrentState['sums']): CountChange[] {
+// It also lists any total that would go below zero: a later file's -1 that
+// was correcting this one is still there once this one stops counting.
+export function planVoid(
+  contributions: { email: string; name: string; kind: Kind; amount: number }[],
+  current: CurrentState['sums'],
+): { counts: CountChange[]; belowZero: BelowZero[] } {
   const sumsByEmail = new Map(current.map((c) => [c.email, c.sums]))
   const byRep = new Map<string, CountChange>()
+  const belowZero: BelowZero[] = []
   for (const c of contributions) {
     const raw = sumsByEmail.get(c.email) ?? empty()
     const before = clamp(c.kind, raw[c.kind])
     const after = clamp(c.kind, raw[c.kind] - c.amount)
+    if (raw[c.kind] - c.amount < 0) belowZero.push({ email: c.email, kind: c.kind, total: raw[c.kind] - c.amount })
     if (after === before) continue
     const entry = byRep.get(c.email) ?? { email: c.email, name: c.name, changes: [] }
     entry.changes.push({ kind: c.kind, before, after })
     byRep.set(c.email, entry)
   }
-  return [...byRep.values()]
+  return { counts: [...byRep.values()], belowZero }
 }

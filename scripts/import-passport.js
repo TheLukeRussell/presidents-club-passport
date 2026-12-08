@@ -201,6 +201,17 @@ const show = (label, lines, limit = 25) => {
 }
 const describeChanges = (c) => `${c.email}  ${c.changes.map((x) => `${KIND_NAMES[x.kind]} ${x.before} → ${x.after}`).join(', ')}`
 const metWord = (met) => (met === null ? 'none yet' : met ? 'met' : 'not met')
+// Totals that would sit below zero underneath. The passport shows 0, but the
+// next +1 for that rep and kind would only cancel the shortfall, so it's
+// worth fixing now: usually a -1 in this or an earlier file that should go.
+const warnBelowZero = (belowZero) => {
+  if (!belowZero.length) return
+  show(
+    `!! ${plural(belowZero.length, 'total')} would end up below zero. The passport shows 0, but the next +1 for that rep would be swallowed. Check each one:`,
+    belowZero.map((b) => `!! ${b.email}  ${KIND_NAMES[b.kind]} ${b.total}`),
+    Infinity,
+  )
+}
 const day = (timestamp) => String(timestamp).slice(0, 10)
 
 // --list ------------------------------------------------------------------------
@@ -239,7 +250,7 @@ if (mode === 'void') {
   for (const part of chunks(repIds)) reps.push(...(await all(() => db.from('reps').select('id, email, name').in('id', part).order('id'), 'Reading reps').catch((error) => fail(error.message))))
   const repById = new Map(reps.map((r) => [r.id, r]))
   const state = await readState(reps.map((r) => r.email)).catch((error) => fail(error.message))
-  const changes = planVoid(
+  const { counts: changes, belowZero } = planVoid(
     contributions.map((c) => ({ email: repById.get(c.rep_id).email, name: repById.get(c.rep_id).name, kind: c.kind, amount: c.amount })),
     state.sums,
   )
@@ -248,6 +259,7 @@ if (mode === 'void') {
   console.log(`  ${target.file_name}, from ${target.contributor}, as of ${target.as_of}, imported ${day(target.imported_at)}, ${plural(target.row_count, 'row')}`)
   console.log(apply ? 'APPLYING: it will stop counting.' : 'DRY RUN: nothing will be written. Run again with --apply to void it.')
   show(`Counts that go down (${changes.length}):`, changes.map(describeChanges))
+  warnBelowZero(belowZero)
   if (reports.length) {
     show(`Growth-target results from this file stop counting (${reports.length}); each rep’s report before it counts again:`, reports.map((g) => `${repById.get(g.rep_id).email}  ${metWord(g.met)}`), Infinity)
   }
@@ -369,6 +381,7 @@ if (plan.nameDifferences.length) {
 }
 show('It adds:', KINDS.filter((k) => plan.totals[k]).map((k) => `${KIND_NAMES[k].padEnd(20)} ${plan.totals[k] > 0 ? '+' : ''}${plan.totals[k]}`))
 show(`Counts that change (${plan.counts.length}):`, plan.counts.map(describeChanges))
+warnBelowZero(plan.belowZero)
 const counted = plan.growth.filter((g) => g.counts)
 const tooOld = plan.growth.filter((g) => !g.counts)
 show('Growth-target results:', counted.map((g) => `${g.was === null ? '+' : '~'} ${g.email}  ${g.was === null ? '' : `${metWord(g.was)} → `}${metWord(g.met)}`))
