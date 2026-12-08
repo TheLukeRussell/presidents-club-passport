@@ -17,7 +17,7 @@
 //
 // Imports carry .ts extensions so the Node script can load this directly.
 
-import { CLUB_EXPRESS, TEAMS } from '../config.ts'
+import { clubExpress, TEAMS } from '../config.ts'
 import type { Cell } from './xlsx.ts'
 
 // The kinds of count a file can add to. The same names as the
@@ -133,6 +133,7 @@ export interface ReadResult {
   headerLine: number // the row the headers were on
   columns: { header: string; field: Field }[] // what was matched
   ignored: string[] // headers it didn't recognise
+  lookalikes: string[] // of those, the ones that look like a count it should have read
 }
 
 export const EMAIL = /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/
@@ -141,27 +142,30 @@ const YES = /^(yes|y|x|✓|✔|true|done|attended)$/
 const NO = /^(no|n|false|-|—|–|none)$/
 
 // One count cell: blank is 0; a whole number is itself (negative for a
-// correction); Yes, Y, X or a tick is 1; No or a dash is 0.
+// correction, with a plain or a typographic minus); "2.0" is 2; Yes, Y, X or
+// a tick is 1; No or a dash is 0.
 export function parseCount(value: Cell): number | string {
   if (value === null || value === '') return 0
   if (typeof value === 'boolean') return value ? 1 : 0
   if (typeof value === 'number') return Number.isInteger(value) ? value : `${value} isn’t a whole number`
-  const word = value.trim().toLowerCase()
+  const word = value.trim().toLowerCase().replace(/^[−–](?=\d)/, '-')
   if (word === '') return 0
-  if (/^[+-]?\d+$/.test(word)) return Number(word)
+  if (/^[+-]?\d+(\.0+)?$/.test(word)) return Math.trunc(Number(word))
   if (YES.test(word)) return 1
   if (NO.test(word)) return 0
   return `“${value.trim()}” isn’t a number or a yes`
 }
 
 // The growth target: Met or Not met (and the usual yes/no words). Blank
-// means this file doesn't report it, which isn't the same as not met.
+// means this file doesn't report it, which isn't the same as not met, and so
+// does a placeholder like "-", "N/A" or "TBD".
 export function parseMet(value: Cell): boolean | null | string {
   if (value === null || value === '') return null
   if (typeof value === 'boolean') return value
   if (typeof value === 'number') return value === 1 ? true : value === 0 ? false : `${value} isn’t met or not met`
   const word = value.trim().toLowerCase().replace(/\s+/g, ' ')
   if (word === '') return null
+  if (/^(-|—|–|n\/a|na|tbd|tbc|pending|not yet|not reported)$/.test(word)) return null
   if (/^(met|yes|y|true|1|x|✓|✔|hit|achieved)$/.test(word)) return true
   if (/^(not met|no|n|false|0|missed|not hit|not achieved)$/.test(word)) return false
   return `“${value.trim()}” isn’t Met or Not met`
@@ -199,6 +203,22 @@ export function readRows(grid: readonly (readonly Cell[])[], map: ColumnMap): Re
       return `More than one column reads as ${single.replace('_', ' ')}: ${columns.filter((c) => c.field === single).map((c) => `“${c.header}”`).join(' and ')}. Rename one, or say which in the column map.`
     }
   }
+  // Numbered columns of a count ("Supplier fair 1", "Supplier fair 2") are
+  // added up. Anything else that reads as the same count would be added in
+  // too: a "Supplier fairs" total beside its numbered parts would count
+  // every fair twice. So the whole file is refused until it's clear.
+  const numbered = (name: string) => /\d{1,2}$/.test(squash(name))
+  for (const kind of KINDS) {
+    const mine = columns.filter((c) => c.field === kind)
+    if (mine.length > 1 && !mine.every((c) => numbered(c.header))) {
+      return `${mine.map((c) => `“${c.header}”`).join(', ')} all read as ${KIND_NAMES[kind]}, and they'd be added together. If one is the total of the others, leave it out of the file; otherwise rename them, or say which in the column map.`
+    }
+  }
+  // Headers it doesn't read that look like they hold a count ("Quota (Y/N)",
+  // "# of supplier fairs"): their numbers would be lost without a word, so
+  // they're called out for the dry run.
+  const hints = ['training', 'fair', 'hub', 'course', 'clubexpress', 'quota', 'growth', 'virtual', 'inperson', 'email']
+  const lookalikes = ignored.filter((name) => hints.some((hint) => squash(name).includes(hint)))
 
   const rows: RepRow[] = []
   const skipped: string[] = []
@@ -258,6 +278,7 @@ export function readRows(grid: readonly (readonly Cell[])[], map: ColumnMap): Re
     headerLine: headerIndex + 1,
     columns: columns.map(({ header: h, field }) => ({ header: h, field })),
     ignored,
+    lookalikes,
   }
 }
 
@@ -265,8 +286,10 @@ export function readRows(grid: readonly (readonly Cell[])[], map: ColumnMap): Re
 // text whatever order the rows are in or how the file was saved. The script
 // fingerprints it to spot a file that's been sent before.
 export function contentKey(rows: readonly RepRow[]): string {
+  // Plain code-point order, not localeCompare: the fingerprint has to come
+  // out the same on every computer, whatever its language settings.
   return [...rows]
-    .sort((a, b) => a.email.localeCompare(b.email))
+    .sort((a, b) => (a.email < b.email ? -1 : a.email > b.email ? 1 : 0))
     .map((r) => [r.email, ...KINDS.map((k) => r.amounts[k] ?? 0), r.growth === null ? '' : String(r.growth)].join('|'))
     .join('\n')
 }
@@ -315,6 +338,15 @@ export interface BelowZero {
   total: number // the raw sum after the change: -1, -2…
 }
 
+// Club Express sessions and the quota count once. A second file saying yes
+// is kept (if the first is voided, the second still counts), but then a
+// later -1 only takes one of the two away and the passport doesn't change.
+export interface OnceNote {
+  email: string
+  kind: Kind
+  note: 'already' | 'still' // already had it / a -1 that leaves it
+}
+
 export interface GrowthChange {
   email: string
   met: boolean
@@ -328,6 +360,7 @@ export interface Plan {
   nameDifferences: { email: string; file: string; database: string }[] // left alone unless --update-names
   counts: CountChange[]
   belowZero: BelowZero[] // shortfalls this file would leave
+  once: OnceNote[] // sessions and the quota given twice, or a -1 that takes nothing away
   totals: Record<Kind, number> // what the file adds, by kind
   growth: GrowthChange[]
   skipped: string[] // rows the plan had to leave out
@@ -358,13 +391,15 @@ export function planImport(read: ReadResult, current: CurrentState, meta: Import
   const sumsByEmail = new Map(current.sums.map((c) => [c.email, c.sums]))
   const growthByEmail = new Map(current.growth.map((g) => [g.email, g]))
 
-  // Club Express can't be credited before its day; the database refuses it,
-  // so say so here, row by row, before anything is sent.
-  const [fall, spring] = CLUB_EXPRESS
+  // Club Express can't be credited before its day, and the database refuses
+  // any amount for it in an earlier file, a -1 included. So say so here, row
+  // by row, before anything is sent.
+  const fall = clubExpress('fall')
+  const spring = clubExpress('spring')
   const rows = read.rows.filter((row) => {
     const early: string[] = []
-    if ((row.amounts.club_express_fall ?? 0) > 0 && meta.asOf < fall.date) early.push(`Club Express Fall is on ${fall.date}`)
-    if ((row.amounts.club_express_spring ?? 0) > 0 && meta.asOf < spring.date) early.push(`Club Express Spring is on ${spring.date}`)
+    if ((row.amounts.club_express_spring ?? 0) !== 0 && meta.asOf < spring.date) early.push(`Club Express Spring is on ${spring.date}`)
+    if ((row.amounts.club_express_fall ?? 0) !== 0 && meta.asOf < fall.date) early.push(`Club Express Fall is on ${fall.date}`)
     if (early.length) {
       skipped.push(`Row ${row.line} (${row.email}): ${early.join(' and ')}, after this file’s date (${meta.asOf}). Nothing from this row was read.`)
       return false
@@ -407,6 +442,7 @@ export function planImport(read: ReadResult, current: CurrentState, meta: Import
   const totals = empty()
   const counts: CountChange[] = []
   const belowZero: BelowZero[] = []
+  const once: OnceNote[] = []
   const contributions: RecordImportPayload['contributions'] = []
   for (const row of rows) {
     const raw = sumsByEmail.get(row.email) ?? empty()
@@ -420,6 +456,8 @@ export function planImport(read: ReadResult, current: CurrentState, meta: Import
       const after = clamp(kind, raw[kind] + amount)
       if (after !== before) changes.push({ kind, before, after })
       if (raw[kind] + amount < 0) belowZero.push({ email: row.email, kind, total: raw[kind] + amount })
+      if (ONCE.includes(kind) && amount > 0 && raw[kind] >= 1) once.push({ email: row.email, kind, note: 'already' })
+      if (ONCE.includes(kind) && amount < 0 && raw[kind] + amount >= 1) once.push({ email: row.email, kind, note: 'still' })
     }
     if (changes.length) counts.push({ email: row.email, name: row.name ?? repsByEmail.get(row.email)?.name ?? row.email, changes })
   }
@@ -443,6 +481,7 @@ export function planImport(read: ReadResult, current: CurrentState, meta: Import
     nameDifferences,
     counts,
     belowZero,
+    once,
     totals,
     growth,
     skipped,

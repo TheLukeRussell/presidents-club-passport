@@ -33,7 +33,7 @@ const read = (grid: Cell[][], map = STANDARD) => {
   return result
 }
 const sums = (over: Partial<Record<Kind, number>> = {}) => ({ ...Object.fromEntries(KINDS.map((k) => [k, 0])), ...over }) as Record<Kind, number>
-const META: ImportMeta = { contributor: 'fairs-team', fileName: 'fairs.xlsx', fileSha256: 'a'.repeat(64), contentSha256: 'b'.repeat(64), asOf: '2026-12-08', updateNames: false }
+const META: ImportMeta = { contributor: 'fairs-team', fileName: 'fairs.xlsx', fileSha256: 'a'.repeat(64), contentSha256: 'b'.repeat(64), asOf: '2027-08-08', updateNames: false }
 
 describe('cell values', () => {
   it('reads counts the ways people write them', () => {
@@ -66,7 +66,7 @@ describe('column maps', () => {
     expect(fieldFor('E-mail', STANDARD)).toBe('email')
     expect(fieldFor('Club Express Spring', STANDARD)).toBe('club_express_spring')
     // A year isn't a numbered copy.
-    expect(fieldFor('Fairs 2026', STANDARD)).toBeNull()
+    expect(fieldFor('Fairs 2027', STANDARD)).toBeNull()
     expect(fieldFor('Notes', STANDARD)).toBeNull()
     expect(fieldFor(null, STANDARD)).toBeNull()
   })
@@ -93,7 +93,7 @@ describe('column maps', () => {
 describe('readRows', () => {
   it('finds the header under a title, sums numbered columns, and reads each rep', () => {
     const result = read([
-      ['Fairs tracker FY27'],
+      ['Fairs tracker 2027'],
       [],
       ['Email', 'First name', 'Last name', 'Team', 'Supplier fair 1', 'Supplier fair 2', 'Club Express Fall', 'Notes'],
       ['Ana.Lee@Example.com ', 'Ana', 'Lee', 'posb', 'X', 'X', 'Yes', 'great booth'],
@@ -165,6 +165,35 @@ describe('readRows', () => {
   })
 })
 
+describe('reading values and headers it used to get wrong', () => {
+  it('reads "2.0" and a typographic minus as whole numbers', () => {
+    expect(parseCount('2.0')).toBe(2)
+    expect(parseCount('−1')).toBe(-1)
+    expect(parseCount('–1')).toBe(-1)
+    expect(parseCount('2.5')).toMatch(/isn’t a number or a yes/)
+  })
+
+  it('treats a placeholder growth result as not reported, not as a bad row', () => {
+    for (const placeholder of ['-', 'N/A', 'n/a', 'TBD', 'Pending', 'Not yet']) expect(parseMet(placeholder)).toBeNull()
+    expect(parseMet('Not met')).toBe(false)
+  })
+
+  it('refuses a total column next to its numbered parts, which would count twice', () => {
+    const result = readRows([['Email', 'Name', 'Supplier fair 1', 'Supplier fair 2', 'Supplier fairs'], ['a@example.com', 'A', 1, 1, 2]], STANDARD)
+    expect(result).toMatch(/“Supplier fair 1”, “Supplier fair 2”, “Supplier fairs” all read as Supplier fairs/)
+    // Two names for the same count are refused too.
+    expect(readRows([['Email', 'Name', 'Fairs', 'Supplier fairs'], ['a@example.com', 'A', 1, 1]], STANDARD)).toMatch(/all read as Supplier fairs/)
+    // Numbered columns alone are added up.
+    expect(read([['Email', 'Name', 'Fair 1', 'Fair 2'], ['a@example.com', 'A', 1, 1]]).rows[0].amounts).toEqual({ supplier_fair: 2 })
+  })
+
+  it('calls out headers it doesn’t read that look like counts', () => {
+    const result = read([['Email', 'Name', 'Quota (Y/N)', '# of supplier fairs', 'Hub courses completed', 'Region'], ['a@example.com', 'A', 'Y', 2, 1, 'East']])
+    expect(result.lookalikes).toEqual(['Quota (Y/N)', '# of supplier fairs', 'Hub courses completed'])
+    expect(result.ignored).toEqual([...result.lookalikes, 'Region'])
+  })
+})
+
 describe('contentKey', () => {
   it('is the same for the same numbers, whatever the order or the names', () => {
     const a = read([['Email', 'Name', 'Fairs'], ['a@example.com', 'A', 1], ['b@example.com', 'B', 2]])
@@ -173,10 +202,18 @@ describe('contentKey', () => {
     expect(contentKey(a.rows)).toBe(contentKey(b.rows))
     expect(contentKey(a.rows)).not.toBe(contentKey(c.rows))
   })
+
+  it('sorts by plain character order, so every computer gets the same key', () => {
+    // localeCompare in Danish puts "aa" after "z"; the key mustn't care.
+    const rows = read([['Email', 'Name', 'Fairs'], ['zoe@example.com', 'Z', 1], ['aaron@example.com', 'A', 1]]).rows
+    expect(contentKey(rows).split('\n').map((line) => line.split('|')[0])).toEqual(['aaron@example.com', 'zoe@example.com'])
+  })
 })
 
 describe('planImport', () => {
-  const file = (rows: Cell[][]): ReadResult => read([['Email', 'Name', 'Team', 'In-person trainings', 'Supplier fairs', 'Quota', 'Club Express Fall', 'Club Express Spring', 'Growth target'], ...rows])
+  // The two Club Express sessions in date order: Spring (June 17), already
+  // past on the demo's today, then Fall (October 14), the demo's today.
+  const file = (rows: Cell[][]): ReadResult => read([['Email', 'Name', 'Team', 'In-person trainings', 'Supplier fairs', 'Quota', 'Club Express Spring', 'Club Express Fall', 'Growth target'], ...rows])
   const state: CurrentState = {
     reps: [
       { email: 'ana@example.com', name: 'Ana Lee', team: 'POSB' },
@@ -184,10 +221,10 @@ describe('planImport', () => {
     ],
     // Ana once had a correction take her fairs below zero, and has the quota.
     sums: [{ email: 'ana@example.com', sums: sums({ in_person_training: 3, supplier_fair: -1, quota: 1 }) }],
-    growth: [{ email: 'ana@example.com', met: true, reported_on: '2026-12-01' }],
+    growth: [{ email: 'ana@example.com', met: true, reported_on: '2027-08-01' }],
     imports: [
-      { id: 'i1', contributor: 'fairs-team', file_name: 'old.xlsx', file_sha256: 'f'.repeat(64), content_sha256: 'c'.repeat(64), as_of: '2026-11-01', imported_at: '2026-11-01T12:00:00Z', voided_at: null },
-      { id: 'i2', contributor: 'fairs-team', file_name: 'void.xlsx', file_sha256: 'e'.repeat(64), content_sha256: 'b'.repeat(64), as_of: '2026-11-02', imported_at: '2026-11-02T12:00:00Z', voided_at: '2026-11-03T12:00:00Z' },
+      { id: 'i1', contributor: 'fairs-team', file_name: 'old.xlsx', file_sha256: 'f'.repeat(64), content_sha256: 'c'.repeat(64), as_of: '2027-07-01', imported_at: '2027-07-01T12:00:00Z', voided_at: null },
+      { id: 'i2', contributor: 'fairs-team', file_name: 'void.xlsx', file_sha256: 'e'.repeat(64), content_sha256: 'b'.repeat(64), as_of: '2027-07-02', imported_at: '2027-07-02T12:00:00Z', voided_at: '2027-07-03T12:00:00Z' },
     ],
   }
 
@@ -211,18 +248,18 @@ describe('planImport', () => {
     expect(plan.counts).toEqual([
       // Fairs were -1 underneath, so +2 shows 0 → 1. The quota was had already.
       { email: 'ana@example.com', name: 'Ana Lee-Park', changes: [{ kind: 'in_person_training', before: 3, after: 4 }, { kind: 'supplier_fair', before: 0, after: 1 }] },
-      { email: 'ben@example.com', name: 'Ben Cho', changes: [{ kind: 'supplier_fair', before: 0, after: 1 }, { kind: 'club_express_fall', before: 0, after: 1 }] },
+      { email: 'ben@example.com', name: 'Ben Cho', changes: [{ kind: 'supplier_fair', before: 0, after: 1 }, { kind: 'club_express_spring', before: 0, after: 1 }] },
       { email: 'cy@example.com', name: 'Cy Park', changes: [{ kind: 'in_person_training', before: 0, after: 4 }] },
     ])
     // Ana's +2 brings her fairs back above zero, so nothing is left short.
     expect(plan.belowZero).toEqual([])
-    expect(plan.totals).toMatchObject({ in_person_training: 5, supplier_fair: 3, quota: 1, club_express_fall: 1 })
+    expect(plan.totals).toMatchObject({ in_person_training: 5, supplier_fair: 3, quota: 1, club_express_spring: 1 })
     expect(plan.payload).toEqual({
       contributor: 'fairs-team',
       file_name: 'fairs.xlsx',
       file_sha256: 'a'.repeat(64),
       content_sha256: 'b'.repeat(64),
-      as_of: '2026-12-08',
+      as_of: '2027-08-08',
       row_count: 3,
       reps: [
         { email: 'ana@example.com', name: null, team: 'NetSec' },
@@ -234,7 +271,7 @@ describe('planImport', () => {
         { email: 'ana@example.com', kind: 'supplier_fair', amount: 2 },
         { email: 'ana@example.com', kind: 'quota', amount: 1 },
         { email: 'ben@example.com', kind: 'supplier_fair', amount: 1 },
-        { email: 'ben@example.com', kind: 'club_express_fall', amount: 1 },
+        { email: 'ben@example.com', kind: 'club_express_spring', amount: 1 },
         { email: 'cy@example.com', kind: 'in_person_training', amount: 4 },
       ],
       growth: [],
@@ -256,12 +293,12 @@ describe('planImport', () => {
         ['ben@example.com', '', '', '', '', '', 'yes', '', ''],
       ]),
       state,
-      { ...META, asOf: '2026-10-01' },
+      { ...META, asOf: '2027-06-01' },
     )
     expect(plan.skipped).toEqual([
       'Row 2 (new@example.com): a new rep with no name, so this row is left out. Add first and last name.',
-      'Row 3 (ana@example.com): Club Express Spring is on 2027-06-17, after this file’s date (2026-10-01). Nothing from this row was read.',
-      'Row 4 (ben@example.com): Club Express Fall is on 2026-10-14, after this file’s date (2026-10-01). Nothing from this row was read.',
+      'Row 3 (ana@example.com): Club Express Fall is on 2027-10-14, after this file’s date (2027-06-01). Nothing from this row was read.',
+      'Row 4 (ben@example.com): Club Express Spring is on 2027-06-17, after this file’s date (2027-06-01). Nothing from this row was read.',
     ])
     expect(plan.payload.row_count).toBe(0)
     expect(planIsEmpty(plan)).toBe(true)
@@ -278,7 +315,7 @@ describe('planImport', () => {
       { email: 'ben@example.com', met: true },
     ])
     // Reported before the result already in: kept on record, but won't count.
-    const older = planImport(file([['ana@example.com', '', '', '', '', '', '', '', 'Not met']]), state, { ...META, asOf: '2026-11-15' })
+    const older = planImport(file([['ana@example.com', '', '', '', '', '', '', '', 'Not met']]), state, { ...META, asOf: '2027-07-15' })
     expect(older.growth).toEqual([{ email: 'ana@example.com', met: false, was: true, counts: false }])
     // The same result again changes nothing.
     const same = planImport(file([['ana@example.com', '', '', '', '', '', '', '', 'Met']]), state, META)
@@ -301,6 +338,26 @@ describe('planImport', () => {
       { email: 'ben@example.com', kind: 'supplier_fair', total: -1 },
       { email: 'ana@example.com', kind: 'supplier_fair', total: -2 },
     ])
+  })
+
+  it('refuses a Club Express -1 dated before the session, the same as the database', () => {
+    const plan = planImport(file([['ana@example.com', '', '', '', '', '', -1, '', '']]), state, { ...META, asOf: '2027-06-01' })
+    expect(plan.skipped).toEqual(['Row 2 (ana@example.com): Club Express Spring is on 2027-06-17, after this file’s date (2027-06-01). Nothing from this row was read.'])
+    expect(plan.payload.contributions).toEqual([])
+  })
+
+  it('notes a quota said twice, and warns about a -1 that takes nothing away', () => {
+    // Ana has the quota already (a sum of 1). Another yes keeps it at one.
+    const twice = planImport(file([['ana@example.com', '', '', '', '', 'yes', '', '', '']]), state, META)
+    expect(twice.once).toEqual([{ email: 'ana@example.com', kind: 'quota', note: 'already' }])
+    expect(twice.counts).toEqual([])
+    // With two yeses underneath, a -1 leaves one: the passport doesn't change.
+    const doubled: CurrentState = { ...state, sums: [{ email: 'ana@example.com', sums: sums({ quota: 2 }) }] }
+    const back = planImport(file([['ana@example.com', '', '', '', '', -1, '', '', '']]), doubled, META)
+    expect(back.once).toEqual([{ email: 'ana@example.com', kind: 'quota', note: 'still' }])
+    expect(back.counts).toEqual([])
+    // A -1 that does take it away needs no note.
+    expect(planImport(file([['ana@example.com', '', '', '', '', -1, '', '', '']]), state, META).once).toEqual([])
   })
 
   it('spots the same file, and the same numbers sent again unless that file was voided', () => {

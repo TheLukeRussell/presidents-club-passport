@@ -2,21 +2,22 @@
 // project can start with the same 60 test reps and their numbers. It only
 // writes the file: nothing here connects to a database. Run it with
 //   npm run seed
-// or point it at another file shaped like passport.json:
+// or point it at another file shaped like passport-2027.json:
 //   npm run seed -- path/to/data.json
 //
 // The database keeps a running tally: each contributor's file adds what's
 // new per rep, and the passport shows the sums. So the seed is a set of
 // pretend files, one per contributor per month, as if each team had sent a
 // monthly total:
-//   - seed-roster, on the program's first day: every rep, name and team,
-//     with no numbers, so reps with nothing yet still get a passport.
+//   - seed-roster, dated a month before the year starts: every rep, name
+//     and team, with no numbers, so reps with nothing yet still get a
+//     passport, and so there's something to see before the first month ends.
 //   - seed-trainings (in person and virtual), seed-fairs, seed-hub and
 //     seed-club-express, one file a month each, dated the month's last day.
 // Each one goes in through public.record_import, the same function the
 // importer calls, so the seed follows the same rules as a real file.
 //
-// The sample's stamps run July 2026 to June 2027, and the database refuses
+// The sample's stamps run January to October 2027, and the database refuses
 // a file dated after today. So a month goes in once it's over (US Eastern),
 // and running the seed again later adds the months that have closed since.
 //
@@ -51,7 +52,7 @@ function fail(message: string): never {
 }
 
 const here = process.env.INIT_CWD ?? process.cwd()
-const input = process.argv[2] ? resolve(here, process.argv[2]) : join(ROOT, 'public', 'data', 'passport.json')
+const input = process.argv[2] ? resolve(here, process.argv[2]) : join(ROOT, 'public', 'data', 'passport-2027.json')
 const body = JSON.parse(readFileSync(input, 'utf8')) as { reps?: unknown; stamps?: unknown }
 if (!Array.isArray(body.reps) || !Array.isArray(body.stamps)) fail(`${input} should have a list of reps and a list of stamps.`)
 const { data, problems } = cleanData(body.reps as Record<string, unknown>[], body.stamps as Record<string, unknown>[])
@@ -84,7 +85,7 @@ function kindOf(row: StampRow): Kind | string {
   if (row.activity === 'club') {
     const session = CLUB_EXPRESS.find((s) => s.date === row.date)
     if (!session) return `a Club Express stamp dated ${row.date}, which isn't the day of either session`
-    return session === CLUB_EXPRESS[0] ? 'club_express_fall' : 'club_express_spring'
+    return session.season === 'fall' ? 'club_express_fall' : 'club_express_spring'
   }
   if (row.activity === 'growth') return 'a supplier growth target, which is a result rather than a count'
   const type = activityTypeOf(row.activity, row.format)
@@ -139,8 +140,11 @@ if (skipped.length) console.warn(`${skipped.length} stamps left out:\n  ${skippe
 // Pretend files -----------------------------------------------------------------
 
 const sha256 = (text: string) => createHash('sha256').update(text).digest('hex')
-// The roster is dated the day the passports were issued.
-const START = ISSUE_DATE
+// The roster is dated a month before the year starts (${ISSUE_DATE}), so the reps
+// can be loaded ahead of it: the database refuses a file dated after today.
+// It holds no numbers, so it can't count toward the year.
+const START = '2026-12-01'
+if (START >= ISSUE_DATE) fail(`The roster (${START}) should be dated before the year starts (${ISSUE_DATE}).`)
 
 const repEntry = (r: RepRow) => ({ email: r.rep_email, name: r.rep_name, team: r.team || null })
 

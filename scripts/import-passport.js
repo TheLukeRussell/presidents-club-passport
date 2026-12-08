@@ -64,6 +64,11 @@ function fail(message) {
   process.exit(1)
 }
 
+// A refusal, ending "Nothing was written." exactly once: the database's own
+// messages often say it already.
+const nothingWritten = (message) =>
+  /Nothing was written\.?$/.test(message) ? message : `${String(message).replace(/[.\s]+$/, '')}. Nothing was written.`
+
 // Arguments -------------------------------------------------------------------
 
 const argv = process.argv.slice(2)
@@ -125,6 +130,13 @@ let db = null
 if (url && key) {
   const problem = checkKey(key)
   if (problem) fail(problem)
+  let address
+  try {
+    address = new URL(url)
+  } catch {
+    fail('SUPABASE_URL isn’t a web address. It looks like https://your-project-ref.supabase.co.')
+  }
+  if (!['https:', 'http:'].includes(address.protocol)) fail('SUPABASE_URL should start with https://.')
   db = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } })
 } else if (apply || mode !== 'import') {
   fail('This needs SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in .env at the repo root (see .env.example). Nothing was written.')
@@ -151,17 +163,33 @@ async function all(build, what) {
   }
 }
 
-// Every import so far, newest first. There are a few a month, so all of
-// them is fine.
+// Every import so far, newest first (seq is the order they went in). There
+// are a few a month, so all of them is fine.
 const readImports = () =>
-  all(() => db.from('imports').select('id, contributor, file_name, file_sha256, content_sha256, as_of, row_count, imported_at, voided_at, void_reason').order('imported_at', { ascending: false }), 'Reading imports')
+  all(
+    () =>
+      db
+        .from('imports')
+        .select('id, contributor, file_name, file_sha256, content_sha256, as_of, row_count, imported_at, seq, voided_at, void_reason')
+        .order('seq', { ascending: false }),
+    'Reading imports',
+  )
 
-// Reps by email, and their raw sums by kind from files that aren't voided.
+// Reps by email as the passport shows them now (their current name and team
+// come from rep_details, which follows the files that aren't voided), and
+// their raw sums by kind from those files.
 async function readState(emails) {
-  const reps = []
+  const found = []
   for (const part of chunks(emails)) {
-    reps.push(...(await all(() => db.from('reps').select('id, email, name, team').in('email', part).order('email'), 'Reading reps')))
+    found.push(...(await all(() => db.from('reps').select('id, email').in('email', part).order('email'), 'Reading reps')))
   }
+  const details = new Map()
+  for (const part of chunks(found.map((r) => r.id))) {
+    for (const d of await all(() => db.from('rep_details').select('rep_id, name, team, listed').in('rep_id', part).order('rep_id'), 'Reading rep details')) {
+      details.set(d.rep_id, d)
+    }
+  }
+  const reps = found.map((r) => ({ id: r.id, email: r.email, name: details.get(r.id)?.name ?? '', team: details.get(r.id)?.team ?? null, listed: details.get(r.id)?.listed ?? false }))
   const imports = await readImports()
   const voided = new Set(imports.filter((i) => i.voided_at).map((i) => i.id))
   const emailOf = new Map(reps.map((r) => [r.id, r.email]))
@@ -181,7 +209,7 @@ async function readState(emails) {
     }
   }
   return {
-    reps: reps.map(({ email, name, team }) => ({ email, name, team })),
+    reps: reps.map(({ email, name, team, listed }) => ({ email, name, team, listed })),
     sums: [...sums].map(([email, s]) => ({ email, sums: s })),
     growth,
     imports,
@@ -245,7 +273,8 @@ if (mode === 'void') {
 
   const contributions = await all(() => db.from('contributions').select('rep_id, kind, amount').eq('import_id', target.id).order('id'), 'Reading its contributions').catch((error) => fail(error.message))
   const reports = await all(() => db.from('growth_reports').select('rep_id, met').eq('import_id', target.id).order('id'), 'Reading its growth reports').catch((error) => fail(error.message))
-  const repIds = [...new Set([...contributions, ...reports].map((c) => c.rep_id))]
+  const listings = await all(() => db.from('rep_listings').select('rep_id, name, team').eq('import_id', target.id).order('rep_id'), 'Reading the reps it listed').catch((error) => fail(error.message))
+  const repIds = [...new Set([...contributions, ...reports, ...listings].map((c) => c.rep_id))]
   const reps = []
   for (const part of chunks(repIds)) reps.push(...(await all(() => db.from('reps').select('id, email, name').in('id', part).order('id'), 'Reading reps').catch((error) => fail(error.message))))
   const repById = new Map(reps.map((r) => [r.id, r]))
@@ -255,15 +284,47 @@ if (mode === 'void') {
     state.sums,
   )
 
+  // What the passport shows for each rep the file listed, now and once it's
+  // voided, worked out the way rep_details does: the latest listing from a
+  // file that isn't voided gives the name and team, and a rep with none
+  // left drops off the passport.
+  const everyListing = []
+  for (const part of chunks(repIds)) {
+    everyListing.push(...(await all(() => db.from('rep_listings').select('import_id, rep_id, name, team').in('rep_id', part).order('rep_id'), 'Reading listings').catch((error) => fail(error.message))))
+  }
+  const seqOf = new Map(imports.map((i) => [i.id, Number(i.seq)]))
+  const liveIds = new Set(imports.filter((i) => !i.voided_at).map((i) => i.id))
+  const looks = (repId, without) => {
+    const mine = everyListing.filter((l) => l.rep_id === repId && liveIds.has(l.import_id) && l.import_id !== without).sort((a, b) => seqOf.get(b.import_id) - seqOf.get(a.import_id))
+    return { name: mine.find((l) => l.name)?.name ?? repById.get(repId).name, team: mine.find((l) => l.team)?.team ?? null, listed: mine.length > 0 }
+  }
+  const leaving = []
+  const reverting = []
+  for (const id of new Set(listings.map((l) => l.rep_id))) {
+    const now = looks(id, null)
+    const after = looks(id, target.id)
+    const email = repById.get(id).email
+    if (now.listed && !after.listed) leaving.push(`${email}  ${now.name}`)
+    else if (after.listed) {
+      const parts = []
+      if (now.name !== after.name) parts.push(`name: ${now.name} → ${after.name}`)
+      if (now.team !== after.team) parts.push(`team: ${now.team ?? '(blank)'} → ${after.team ?? '(blank)'}`)
+      if (parts.length) reverting.push(`${email}  ${parts.join(', ')}`)
+    }
+  }
+
   console.log(`\nVoid import ${target.id}`)
   console.log(`  ${target.file_name}, from ${target.contributor}, as of ${target.as_of}, imported ${day(target.imported_at)}, ${plural(target.row_count, 'row')}`)
   console.log(apply ? 'APPLYING: it will stop counting.' : 'DRY RUN: nothing will be written. Run again with --apply to void it.')
-  show(`Counts that go down (${changes.length}):`, changes.map(describeChanges))
+  // A file's correction (-1) goes away too, so a count can go up as well.
+  show(`Counts that change (${changes.length}):`, changes.map(describeChanges))
   warnBelowZero(belowZero)
   if (reports.length) {
     show(`Growth-target results from this file stop counting (${reports.length}); each rep’s report before it counts again:`, reports.map((g) => `${repById.get(g.rep_id).email}  ${metWord(g.met)}`), Infinity)
   }
-  if (!changes.length && !reports.length) console.log('\nNothing it added still shows: voiding it changes no count.')
+  show(`Reps only this file lists, who leave the passport (${leaving.length}):`, leaving, Infinity)
+  show(`Names and teams that go back to an earlier file’s (${reverting.length}):`, reverting, Infinity)
+  if (!changes.length && !reports.length && !leaving.length && !reverting.length) console.log('\nNothing it added still shows: voiding it changes nothing on the passport.')
   const reason = options['--reason']?.trim()
   if (!apply) {
     if (!reason) console.log('\nVoiding needs a reason: add --reason "why".')
@@ -271,9 +332,11 @@ if (mode === 'void') {
     process.exit(0)
   }
   if (!reason) fail('Voiding needs a reason: add --reason "why". Nothing was written.')
-  await must(db.from('imports').update({ voided_at: new Date().toISOString(), void_reason: reason }).eq('id', target.id).is('voided_at', null).select('id'), 'Voiding').catch((error) =>
-    fail(`${error.message}. Nothing was written.`),
+  const voided = await must(db.from('imports').update({ voided_at: new Date().toISOString(), void_reason: reason }).eq('id', target.id).is('voided_at', null).select('id'), 'Voiding').catch((error) =>
+    fail(nothingWritten(error.message)),
   )
+  // Nothing came back: someone voided it between the read above and now.
+  if (!voided.length) fail('Someone else voided this import a moment ago, so this run changed nothing. See --list.')
   console.log(`\nVoided. Everything ${target.file_name} added has stopped counting. Nothing was deleted.\n`)
   process.exit(0)
 }
@@ -314,8 +377,10 @@ if (extension === '.xlsx') {
   }
 } else if (['.csv', '.tsv', '.txt'].includes(extension)) {
   let csvText
+  // Excel's "Unicode Text" export is UTF-16 with a byte-order mark.
+  const utf16 = bytes[0] === 0xff && bytes[1] === 0xfe ? 'utf-16le' : bytes[0] === 0xfe && bytes[1] === 0xff ? 'utf-16be' : null
   try {
-    csvText = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+    csvText = utf16 ? new TextDecoder(utf16).decode(bytes) : new TextDecoder('utf-8', { fatal: true }).decode(bytes)
   } catch {
     console.warn(`${basename(filePath)} isn’t UTF-8, so it was read as Excel’s older Windows CSV. Check accented names.`)
     csvText = new TextDecoder('windows-1252').decode(bytes)
@@ -326,7 +391,13 @@ if (extension === '.xlsx') {
 }
 
 const asOf = options['--as-of'] ?? today
-if (!/^\d{4}-\d{2}-\d{2}$/.test(asOf) || Number.isNaN(Date.parse(`${asOf}T00:00:00Z`))) fail(`--as-of ${asOf} isn’t a date like 2026-12-08.`)
+// A real calendar day: 2027-02-30 would otherwise roll over to March.
+const realDay = (value) => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
+  const time = Date.parse(`${value}T00:00:00Z`)
+  return !Number.isNaN(time) && new Date(time).toISOString().slice(0, 10) === value
+}
+if (!realDay(asOf)) fail(`--as-of ${asOf} isn’t a date like 2027-03-31.`)
 if (asOf > today) fail(`--as-of ${asOf} is after today (${today}), and nothing can count early.`)
 
 const read = readRows(grid, map)
@@ -342,6 +413,15 @@ console.log(db ? `Project: ${new URL(url).host}` : 'Project: none (no .env), so 
 console.log(apply ? 'APPLYING: the changes below will be written.' : 'DRY RUN: nothing will be written. Run again with --apply to make these changes.')
 console.log(`\nHeaders on row ${read.headerLine}: ${read.columns.map((c) => `${c.header} → ${c.field}`).join(', ')}`)
 if (read.ignored.length) console.log(`Not read (not columns it knows): ${read.ignored.join(', ')}`)
+// A column that looks like a count but isn't one it knows would lose its
+// numbers without a word, so it gets a warning of its own.
+if (read.lookalikes.length) {
+  show(
+    `!! ${plural(read.lookalikes.length, 'column')} that look${read.lookalikes.length === 1 ? 's' : ''} like a count but ${read.lookalikes.length === 1 ? 'isn’t' : 'aren’t'} read. Rename to the template’s header, or add it to import-maps/${contributor}.json:`,
+    read.lookalikes.map((name) => `!! “${name}”`),
+    Infinity,
+  )
+}
 show(`Left out (${read.skipped.length}):`, read.skipped, Infinity)
 show(`Worth a look (${read.notes.length}):`, read.notes)
 
@@ -360,7 +440,7 @@ let state
 try {
   state = await readState(read.rows.map((r) => r.email))
 } catch (error) {
-  fail(`${error.message}. Nothing was written.`)
+  fail(nothingWritten(error.message))
 }
 const plan = planImport(read, state, { contributor, fileName: basename(filePath), fileSha256, contentSha256, asOf, updateNames: Boolean(options['--update-names']) })
 
@@ -372,6 +452,13 @@ if (plan.alreadyImported) {
 show(`Left out (${plan.skipped.length}):`, plan.skipped, Infinity)
 console.log(`\nReps: ${plan.newReps.length} new, ${plan.changedReps.length} with a new team or name, ${plural(plan.payload.row_count, 'row')} in all`)
 show('New reps:', plan.newReps.map((r) => `+ ${r.email}  ${r.name}${r.team ? `  (${r.team})` : ''}`))
+// Reps the database has, but only from files that were since voided: they're
+// off the passport, and this file puts them back on it.
+const unlisted = new Map(state.reps.filter((r) => !r.listed).map((r) => [r.email, r]))
+show(
+  'Back on the passport (only voided files had them):',
+  plan.payload.reps.filter((r) => unlisted.has(r.email)).map((r) => `+ ${r.email}  ${unlisted.get(r.email).name}`),
+)
 show(
   'Rep changes:',
   plan.changedReps.map((c) => `~ ${c.email}  ${Object.keys(c.set).map((f) => `${f}: ${c.was[f] ?? '(blank)'} → ${c.set[f]}`).join(', ')}`),
@@ -382,6 +469,14 @@ if (plan.nameDifferences.length) {
 show('It adds:', KINDS.filter((k) => plan.totals[k]).map((k) => `${KIND_NAMES[k].padEnd(20)} ${plan.totals[k] > 0 ? '+' : ''}${plan.totals[k]}`))
 show(`Counts that change (${plan.counts.length}):`, plan.counts.map(describeChanges))
 warnBelowZero(plan.belowZero)
+const already = plan.once.filter((o) => o.note === 'already')
+const still = plan.once.filter((o) => o.note === 'still')
+show(`Already had it, from another file, so it still counts once (${already.length}):`, already.map((o) => `${o.email}  ${KIND_NAMES[o.kind]}`))
+show(
+  `!! ${plural(still.length, '-1')} that take${still.length === 1 ? 's' : ''} nothing away: more than one file said yes. Void the wrong file instead:`,
+  still.map((o) => `!! ${o.email}  ${KIND_NAMES[o.kind]}`),
+  Infinity,
+)
 const counted = plan.growth.filter((g) => g.counts)
 const tooOld = plan.growth.filter((g) => !g.counts)
 show('Growth-target results:', counted.map((g) => `${g.was === null ? '+' : '~'} ${g.email}  ${g.was === null ? '' : `${metWord(g.was)} → `}${metWord(g.met)}`))
@@ -416,7 +511,7 @@ let result
 try {
   result = await must(db.rpc('record_import', { payload: plan.payload }), 'Importing')
 } catch (error) {
-  fail(`${error.message}. Nothing was written.`)
+  fail(nothingWritten(error.message))
 }
 console.log(
   `\nDone: import ${String(result.import_id).slice(0, 8)}. ${plural(result.reps_added, 'rep')} added, ${result.reps_updated} updated, ${plural(result.contributions, 'number')} and ${plural(result.growth_reports, 'growth-target result')} recorded. Nothing was deleted.\n`,

@@ -1,5 +1,7 @@
--- rep_progress: one row per rep with their count for each kind of activity,
--- the minimum it needs, whether it's met, and how far they are overall. It's
+-- rep_progress: one row per rep on the passport (listed by a file that isn't
+-- voided, see rep_details) with their current team, their count for each
+-- kind of activity, the minimum it needs, whether it's met, and how far they
+-- are overall. It's
 -- here for PostHog dashboards and the service role, not the browser. The
 -- passport works its numbers out in the browser (src/lib/rules.ts) from
 -- passport_counts, so the two follow the same rules:
@@ -8,7 +10,7 @@
 --     nothing counts early.
 --   - Trainings count toward the four only when they're in person. Virtual
 --     ones are listed but have no minimum.
---   - Club Express needs both sessions, Fall and Spring.
+--   - Club Express needs both sessions, Spring and Fall.
 --   - The supplier growth target counts when its latest report says met.
 --     Not reported yet counts as not met.
 --   - The minimums below mirror MINIMUMS in src/config.ts. Change both
@@ -26,7 +28,7 @@ with (security_invoker = true)
 as
 with progress as (
   select
-    r.id as rep_id,
+    r.rep_id,
     r.team,
     c.in_person_training as in_person_training_count,
     c.virtual_training as virtual_training_count,
@@ -36,9 +38,10 @@ with progress as (
     c.quota as quota_count,
     -- Null until a report comes in.
     g.met as growth_target_reported_met
-  from public.reps r
-  join public.rep_counts c on c.rep_id = r.id
-  left join public.growth_targets g on g.rep_id = r.id
+  from public.rep_details r
+  join public.rep_counts c on c.rep_id = r.rep_id
+  left join public.growth_targets g on g.rep_id = r.rep_id
+  where r.listed
 ),
 checked as (
   select

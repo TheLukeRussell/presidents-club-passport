@@ -1,6 +1,6 @@
 # President's Club Passport (demo)
 
-Qualifying for President's Club in FY27 takes six things: four in-person supplier trainings, two supplier fairs, two Hub courses, both Club Express events, your sales growth quota and your supplier growth target. Reps need to know where they stand, and leadership needs one place to see everybody. This is a clickable mockup of how I want that to work: a passport for every rep with a stamp for everything they've done, and a standings board for the whole team.
+Qualifying for President's Club in 2027 (the calendar year, January 1 to December 31) takes six things: four in-person supplier trainings, two supplier fairs, two Hub courses, both Club Express events, your sales growth quota and your supplier growth target. Reps need to know where they stand, and leadership needs one place to see everybody. This is a clickable mockup of how I want that to work: a passport for every rep with a stamp for everything they've done, and a standings board for the whole team.
 
 Out of the box it runs on sample data. There's no login and no backend, and every name and number is made up. It's branded ScanSource (the logo up top and in gold on the back cover, brand colors and type on the pages and the standings). The covers are navy leather with gold foil instead of brand colors, because that's what a passport looks like.
 
@@ -38,12 +38,12 @@ The six files in `supabase/migrations` create everything, in order. They only cr
 
 | File | Creates |
 |---|---|
-| `…190000_create_passport_tables.sql` | `reps`, `imports` (one row per file: who sent it, the day it covers up to, its fingerprints, and whether it was voided), `contributions` (what a file added for one rep and one kind, negative to correct) and `growth_reports`, plus the `rep_counts` and `growth_targets` views that add them up. The rules: no file dated after today, no Club Express credited before the session, a voided file stays voided, and a file's numbers can't change once it's in. |
-| `…190100_lock_down_passport_access.sql` | Row-level security. The browser can't read these tables at all, not even names: the public passport reads `passport_counts` instead. No writes from the browser. The service role can read and add, update a rep's name or team, and void a file, but not delete anything. |
-| `…190200_create_rep_progress_view.sql` | `rep_progress`: each rep's count per kind vs the minimum, the growth target, minimums met (0 to 6), `completion_percent`, `qualified`. For PostHog and the service role, not the browser. |
-| `…190300_create_passport_counts_view.sql` | `passport_counts`: what the public passport reads. One row per rep with their slug, name, team, a count for each kind (plus how many of the Club Express ones are for Fall), and `growth_target_met`. The counting runs in a function in the `passport_internal` schema, which the Data API doesn't serve, so the counts are all that leave. |
+| `…190000_create_passport_tables.sql` | `reps`, `imports` (one row per file: who sent it, the day it covers up to, its fingerprints, the order it went in, and whether it was voided), `rep_listings` (which reps each file listed, with any name or team it gave), `contributions` (what a file added for one rep and one kind, negative to correct) and `growth_reports`, plus the views that add them up: `rep_details` (each rep's current name and team, and whether any file that isn't voided lists them), `rep_counts` and `growth_targets`. The rules: no file dated after today, no Club Express credited before the session, a voided file stays voided, and a file's numbers can't change once it's in. |
+| `…190100_lock_down_passport_access.sql` | Row-level security. The browser can't read these tables at all, not even names: the public passport reads `passport_counts` instead. No writes from the browser. The service role can read everything and void a file, and that's all: it can't write a row directly or delete anything. Files go in only through `record_import`. |
+| `…190200_create_rep_progress_view.sql` | `rep_progress`: for each rep on the passport, their count per kind vs the minimum, the growth target, minimums met (0 to 6), `completion_percent`, `qualified`. For PostHog and the service role, not the browser. |
+| `…190300_create_passport_counts_view.sql` | `passport_counts`: what the public passport reads. One row per rep listed by a file that isn't voided, with their slug, current name and team, a count for each kind (plus how many of the Club Express ones are for Fall), and `growth_target_met`. The counting runs in a function in the `passport_internal` schema, which the Data API doesn't serve, so the counts are all that leave. |
 | `…190400_create_posthog_reader.sql` | The `posthog_reader` login and the `posthog` schema it reads (no password set) |
-| `…190500_create_record_import.sql` | `record_import`, which the importer calls to write a whole file in one transaction: all of it goes in, or none of it does. Only the service role can call it. |
+| `…190500_create_record_import.sql` | `record_import`, which the importer calls to write a whole file in one transaction: all of it goes in, or none of it does. Only the service role can call it, and it's the only way in: it runs with its owner's rights, so every row has passed its checks. |
 
 Easiest: open the project's **SQL Editor**, paste each file in order and run it.
 
@@ -57,11 +57,13 @@ npx supabase db push       # applies supabase/migrations
 
 ### 3. Run the seed (test data, optional)
 
-`supabase/seed.sql` holds the demo's 60 made-up reps (all `@example.com`) and their numbers, as pretend files from pretend contributors: a roster on July 1 with every rep, then one file a month each from `seed-trainings`, `seed-fairs`, `seed-hub` and `seed-club-express`. Each goes in through `record_import`, the same as a real file. Counts only: no event, supplier or course names.
+`supabase/seed.sql` holds the demo's 60 made-up reps (all `@example.com`) and their numbers, as pretend files from pretend contributors: a roster dated December 1, 2026 with every rep, then one file a month each from `seed-trainings`, `seed-fairs`, `seed-hub` and `seed-club-express`, January to October 2027. Each goes in through `record_import`, the same as a real file. Counts only: no event, supplier or course names.
 
 To regenerate it from the sample data: `npm run seed`. That only writes the file. To load it, paste it into the SQL Editor and run it, once the migrations are in. Skip this on a project that will hold real reps.
 
-Each month's file is dated the month's last day, and the database refuses a file dated after today, so only the months that are over go in. Run the seed again later and the rest arrive as their months close; a file that's already in is skipped. It has no quota or supplier growth-target results: those only come once the year closes.
+Each month's file is dated the month's last day, and the database refuses a file dated after today, so only the months that are over go in. Until January 2027 has closed, that's just the roster: every rep on the passport with nothing stamped yet. Run the seed again later and the rest arrive as their months close; a file that's already in is skipped. It has no quota or supplier growth-target results.
+
+Everything the seed adds is a file like any other, so on a project that later holds real reps the sample reps can be taken off the passport by voiding the `seed-*` files (`--list`, then `--void`).
 
 ### 4. Turn off sign-ups
 
@@ -103,26 +105,27 @@ npm run import:passport -- --void 3d346fe3 --reason "Sent twice by mistake"     
 | Column | Notes |
 |---|---|
 | Email | Required. How a rep is matched, lowercased on the way in. |
-| First name, Last name (or one Name column) | Required for a rep the database hasn't seen. A different name for a known rep is listed and left alone unless you add `--update-names`. |
+| First name, Last name (or one Name column) | Required for a rep the database hasn't seen. A different name for a known rep is listed and left alone unless you add `--update-names`, which is also how a misspelt name is put right. |
 | Team | Optional. Communications, POSB, NetSec, Cisco or Federal. The latest file that has one wins. |
-| In-person trainings, Virtual trainings, Supplier fairs, Hub courses | How many new since the last file. Blank is 0; `yes` or `x` is 1. Numbered columns (`Supplier fair 1`, `Supplier fair 2`) are added up. A negative number corrects an earlier over-count. |
-| Club Express Fall, Club Express Spring, Quota | `yes` or 1 once it happened. Each counts once, however many files say so. |
+| In-person trainings, Virtual trainings, Supplier fairs, Hub courses | How many new since the last file. Blank is 0; `yes` or `x` is 1. Numbered columns (`Supplier fair 1`, `Supplier fair 2`) are added up. A negative number corrects an earlier over-count. Trainings at InfoXpress don't earn a stamp, so leave them out. |
+| Club Express Spring (June 17, 2027), Club Express Fall (fall 2027, date to be confirmed) | `yes` or 1 once it happened. Each counts once, however many files say so. |
+| Quota | `yes` or 1 once it's hit. Counts once. |
 | Growth target | `Met` or `Not met`. |
 
 `templates/passport-import-template.xlsx` has these headers, a how-to sheet and an example. Anyone who'd rather keep their own headers gets a column map in `import-maps/` instead (see [import-maps/README.md](import-maps/README.md)); a file with the template's headers needs none.
 
 **What it does:**
 - The dry run reads the database and lists the new reps, team changes, every count that changes (before → after), the growth-target results and every row it left out and why. It writes nothing. `--apply` writes exactly that, in one transaction.
-- `--as-of 2026-11-30` sets the day the file covers up to. It defaults to today and can't be after today. Club Express only counts from a file dated on or after the session.
+- `--as-of 2027-03-31` sets the day the file covers up to. It defaults to today and can't be after today. Club Express only counts from a file dated on or after the session.
 - The same file twice is refused. A different file with the very same numbers is refused too unless you add `--allow-repeat`, since it's usually the same file saved again.
 - A total never shows below zero, but the shortfall stays underneath, so the next +1 wouldn't show. The dry run flags any total a file would take below zero with `!!`.
-- **Growth targets:** each rep has one result, and the latest report wins: the latest as-of date, and on the same day the later file. A file saying not met takes the target away from a rep who had it, and the dry run lists every such rep under a `!!` warning. Until June 30, a rep with no result shows it as due, like the quota. Once the year has closed, a missing result counts as not met, so import the results promptly.
-- **A wrong file is voided, not deleted.** `--void` makes everything that file added stop counting, and it stays in `--list` with the reason. It can't be undone. To bring its numbers back, import them again in a new file: the same file can't go in twice, even once it's voided. For one wrong number, send a correction (`-1`) in the next file instead.
+- **Growth targets:** each rep has one result, and the latest report wins: the latest as-of date, and on the same day the later file. A file saying not met takes the target away from a rep who had it, and the dry run lists every such rep under a `!!` warning. Seals go out in July and December, so results can come in either month. Until December 31, 2027, a rep with no result shows it as due, like the quota. Once the year has closed, a missing result counts as not met, so import the results promptly.
+- **A wrong file is voided, not deleted.** `--void` makes everything that file did stop counting: its numbers and growth results, the names and teams it gave, and any rep only it listed (a mistyped email, say), who leaves the passport. The dry run lists all of that. The file stays in `--list` with the reason. It can't be undone. To bring its numbers back, import them again in a new file: the same file can't go in twice, even once it's voided. For one wrong number, send a correction (`-1`) in the next file instead.
 - It never deletes anything, makes no accounts and sends no email.
 
 ### 7. Link Supabase in PostHog
 
-PostHog reads the passport data through `posthog_reader`, a login that can only read. It sees six views in the `posthog` schema, with every rep's data and no emails: `reps`, `imports` (who sent each file, the day it covers up to, and whether it was voided; no file names or fingerprints), `contributions`, `growth_reports`, `growth_targets` and `rep_progress`. `contributions` keeps the numbers from voided files, so join `imports` and leave out the voided ones, or use `rep_progress`, which already does. That's where dashboards get who has qualified: the passport's own events never say who opened what.
+PostHog reads the passport data through `posthog_reader`, a login that can only read. It sees six views in the `posthog` schema, with every rep's data and no emails: `reps` (each rep's current name and team, and `listed`: false for a rep only voided files had), `imports` (who sent each file, the day it covers up to, the order it went in, and whether it was voided; no file names, fingerprints or void reasons), `contributions`, `growth_reports`, `growth_targets` and `rep_progress`. `contributions` keeps the numbers from voided files, so join `imports` and leave out the voided ones, or use `rep_progress`, which already does. That's where dashboards get who has qualified: the passport's own events never say who opened what.
 
 1. Give it a password: a long random one of your own, never saved in the repo. Set it from `psql`, not the SQL Editor: Supabase's database logs record a password typed into an `alter role` statement in full. Connect with the connection string from Supabase's **Connect** dialog, run `\password posthog_reader`, and type the password when asked. `psql` sends only a hash, so the password itself never reaches the server or its logs.
 2. Copy the connection details from Supabase's **Connect** dialog, under **Session pooler** (IPv4, port 5432).
@@ -188,6 +191,6 @@ npm run test:e2e     # browser tests: the demo, the live passport and analytics,
 npm run build        # what Pages deploys
 ```
 
-Other scripts: `npm run data` rebuilds the sample `passport.json`, `npm run import` checks a real tracking-sheet export locally (it stays on your machine), `npm run seed` rebuilds `supabase/seed.sql`, and `npm run import:passport` brings in a contributor's file (see step 6).
+Other scripts: `npm run data` rebuilds the sample `passport-2027.json`, `npm run import` checks a real tracking-sheet export locally (it stays on your machine), `npm run seed` rebuilds `supabase/seed.sql`, and `npm run import:passport` brings in a contributor's file (see step 6).
 
-The demo's sample data in `public/data/passport.json` is unchanged and stays the fallback.
+The demo runs on `public/data/passport-2027.json`, sample data for the 2027 calendar year. The July 2026 to June 2027 sample it replaced, `public/data/passport.json`, is still in the repo, unchanged.

@@ -14,8 +14,10 @@
 --     missing policy can't be the only safeguard.
 --   - The service role (the import script, run from a laptop) bypasses
 --     row-level security, as it does everywhere in Supabase, but only has
---     the privileges granted here: it can add, and change only what's meant
---     to change. It can never delete. Its key never goes in front-end code
+--     the privileges granted here: it can read, and void a file. It can't
+--     write a single row directly: a file goes in only through
+--     public.record_import, which checks the whole file first (its own
+--     migration). It can never delete. Its key never goes in front-end code
 --     or a commit.
 --
 -- This migration only turns on row-level security, grants and revokes.
@@ -25,29 +27,29 @@ alter table public.reps enable row level security;
 alter table public.imports enable row level security;
 alter table public.contributions enable row level security;
 alter table public.growth_reports enable row level security;
+alter table public.rep_listings enable row level security;
 
 -- Older Supabase projects grant the API roles everything on new tables in
 -- public; newer ones can grant nothing. Either way, start from nothing and
 -- say exactly who gets what.
-revoke all on table public.reps, public.imports, public.contributions, public.growth_reports from anon, authenticated, service_role;
-revoke all on table public.growth_targets, public.rep_counts from anon, authenticated, service_role;
+revoke all on table public.reps, public.imports, public.contributions, public.growth_reports, public.rep_listings from anon, authenticated, service_role;
+revoke all on table public.growth_targets, public.rep_counts, public.rep_details from anon, authenticated, service_role;
 
 -- The service role (the importer):
---   - reps: read, add, and update a name, team or company. The slug is a
---     rep's public address, so the database keeps it put (reps_on_update).
---   - imports: read, add, and void one. Voiding is the only change an
---     import can have, and it's one way (imports_follow_the_rules).
---   - contributions and growth_reports: read and add. They're a ledger: a
---     wrong number is corrected by a later file, or its whole file voided.
---   - The two views that add the ledger up: read.
+--   - Every table and the views that add them up: read.
+--   - imports: void one. Voiding is the only change an import can have,
+--     and it's one way (imports_follow_the_rules).
+--   - Nothing else. No insert anywhere: record_import writes a file's rows
+--     with its own rights, so no rule it checks can be skipped by writing a
+--     row straight in (a growth report dated years ahead, say, or a number
+--     added to an old file). No update to a rep either: a name or team is
+--     put right by a file that gives the right one (--update-names), so
+--     voiding that file puts it back.
 -- No delete or truncate anywhere, so even the service role key can't remove
 -- a rep, a file or a number through the API.
-grant select, insert on table public.reps to service_role;
-grant update (name, team, company) on table public.reps to service_role;
-grant select, insert on table public.imports to service_role;
+grant select on table public.reps, public.imports, public.contributions, public.growth_reports, public.rep_listings to service_role;
 grant update (voided_at, void_reason) on table public.imports to service_role;
-grant select, insert on table public.contributions, public.growth_reports to service_role;
-grant select on table public.growth_targets, public.rep_counts to service_role;
+grant select on table public.growth_targets, public.rep_counts, public.rep_details to service_role;
 
 -- Row-level security is on, and a role sees no rows unless a policy lets it.
 -- There are no policies for anon or authenticated on purpose. The service

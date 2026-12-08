@@ -1,7 +1,7 @@
 -- The tables the passport reads: who the reps are, the files their numbers
 -- came in on, what each file added for each rep, and each supplier
 -- growth-target report. Supabase is the source of truth for all of them.
--- The static public/data/passport.json stays as the demo's fallback.
+-- The demo's static sample data (public/data/) stays as it is.
 --
 -- The data comes from a handful of people, each sending a spreadsheet with
 -- one row per rep and a column per kind of activity: how many new ones
@@ -9,13 +9,19 @@
 -- of events:
 --   - imports: one row per file, with who sent it and a fingerprint, so the
 --     same file can never count twice.
+--   - rep_listings: which reps each file listed, and the name or team it
+--     gave them. A rep's current name and team, and whether they're on the
+--     passport at all, come from these (see rep_details).
 --   - contributions: what each file added for each rep and kind, like
 --     "+2 supplier fairs". A rep's count is the sum of these.
 --   - growth_reports: each supplier growth-target result as it came in. The
 --     latest one counts.
 -- Nothing is ever deleted. A file that was wrong is voided (one flag on its
--- row in imports) and everything it added stops counting. A single wrong
--- number is put right by a correction in a later file, like "-1".
+-- row in imports) and everything it added stops counting: its numbers, its
+-- growth results, the names and teams it gave, and any rep only it listed.
+-- A single wrong number is put right by a correction in a later file, like
+-- "-1". Files only ever go in through public.record_import (its own
+-- migration), which checks all of it in one transaction.
 --
 -- Names are kept plain and lowercase (reps, contributions, rep_id) because
 -- PostHog reads them, through same-named views in the posthog schema (see
@@ -35,7 +41,9 @@ create table public.reps (
   -- rows over "Jo.Smith@" and "jo.smith@". It's how every file finds its rep.
   -- Never shown on the public passport.
   email text not null,
-  -- First and last name, as the files give them.
+  -- First and last name, as given by the file that added the rep. It's what
+  -- the slug is made from. The name the passport shows can change later
+  -- (see rep_details): this one stays as it was.
   name text not null,
   -- The rep's passport address, from their name: jo-smith, or jo-smith-2 if
   -- that's taken. Filled in by the database when a rep is added (see
@@ -43,8 +51,8 @@ create table public.reps (
   -- working even if the name is corrected later.
   slug text not null,
   -- The business unit the rep sells for (Communications, POSB, NetSec, Cisco,
-  -- Federal). The standings filter by it. Any file with a team column can
-  -- set it; the latest one wins.
+  -- Federal), as given by the file that added the rep. The standings filter
+  -- by the current team, which is the latest file's (see rep_details).
   team text,
   -- Optional. Nothing fills it yet.
   company text,
@@ -52,15 +60,18 @@ create table public.reps (
   updated_at timestamptz not null default now(),
   constraint reps_email_key unique (email),
   constraint reps_slug_key unique (slug),
-  constraint reps_email_is_clean check (email = lower(btrim(email)) and email like '%_@_%'),
-  constraint reps_name_not_blank check (btrim(name) <> ''),
+  -- No whitespace anywhere in an email, tabs and line breaks included.
+  constraint reps_email_is_clean check (email = lower(email) and email !~ '\s' and email like '%_@_%'),
+  -- A name has to have something in it besides whitespace.
+  constraint reps_name_not_blank check (name ~ '\S'),
   constraint reps_slug_is_clean check (slug ~ '^[a-z0-9]+(-[a-z0-9]+)*$')
 );
 
 comment on table public.reps is 'One row per sales rep in the President''s Club program.';
-comment on column public.reps.email is 'Lowercased, trimmed. How every import file finds its rep; never public.';
+comment on column public.reps.email is 'Lowercased, no whitespace. How every import file finds its rep; never public.';
+comment on column public.reps.name is 'The name the rep was added with, and the source of the slug. The current name is in rep_details.';
 comment on column public.reps.slug is 'Passport address, from the name. Set by the database when the rep is added.';
-comment on column public.reps.team is 'Business unit: Communications, POSB, NetSec, Cisco or Federal. Latest file with a team wins.';
+comment on column public.reps.team is 'The team the rep was added with. The current team is in rep_details.';
 comment on column public.reps.company is 'Optional. Not used by the passport yet.';
 
 -- Works out a new rep's slug from their name, unless one was given:
@@ -147,11 +158,16 @@ create table public.imports (
   -- How many rep rows the file had.
   row_count int not null,
   imported_at timestamptz not null default now(),
+  -- The order files went in, one number each. imported_at is when the
+  -- transaction started, so two files can share it; this can't. It settles
+  -- "which is later" for names, teams and growth results.
+  seq bigint generated always as identity,
   -- Set when a file turns out to be wrong: everything it added stops
   -- counting, and it stays here on the record. Once voided, it stays voided.
   voided_at timestamptz,
   void_reason text,
   constraint imports_file_sha256_key unique (file_sha256),
+  constraint imports_seq_key unique (seq),
   constraint imports_contributor_is_clean check (contributor ~ '^[a-z0-9]+(-[a-z0-9]+)*$'),
   constraint imports_fingerprints_look_right check (file_sha256 ~ '^[0-9a-f]{64}$' and content_sha256 ~ '^[0-9a-f]{64}$'),
   constraint imports_row_count_not_negative check (row_count >= 0),
@@ -192,8 +208,8 @@ begin
   if old.voided_at is not null then
     raise exception 'This import was voided on % and stays that way. Import a corrected file instead.', old.voided_at;
   end if;
-  if (new.id, new.contributor, new.file_name, new.file_sha256, new.content_sha256, new.as_of, new.row_count, new.imported_at)
-     is distinct from (old.id, old.contributor, old.file_name, old.file_sha256, old.content_sha256, old.as_of, old.row_count, old.imported_at) then
+  if (new.id, new.contributor, new.file_name, new.file_sha256, new.content_sha256, new.as_of, new.row_count, new.imported_at, new.seq)
+     is distinct from (old.id, old.contributor, old.file_name, old.file_sha256, old.content_sha256, old.as_of, old.row_count, old.imported_at, old.seq) then
     raise exception 'An import can only be voided, not changed.';
   end if;
   return new;
@@ -203,6 +219,101 @@ $$;
 create trigger imports_follow_the_rules
 before insert or update on public.imports
 for each row execute function public.imports_follow_the_rules();
+
+-- Rows that belong to a file ---------------------------------------------------------
+
+-- rep_listings and growth_reports each hang off one import, and two rules
+-- hold for both: nothing can be added to a file that's been voided, and a
+-- growth report's day is its file's as_of, whatever the insert says.
+create function public.rows_follow_their_import()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+declare
+  file record;
+begin
+  select i.as_of, i.voided_at into file from public.imports i where i.id = new.import_id;
+  if file.voided_at is not null then
+    raise exception 'That import was voided, so nothing more can be added to it.';
+  end if;
+  if tg_table_name = 'growth_reports' then
+    new.reported_on := file.as_of;
+  end if;
+  return new;
+end;
+$$;
+
+-- Rep listings ---------------------------------------------------------------------
+
+-- Every rep each file listed, one row per rep per file, with the name and
+-- team that file gave them (null where it left them alone). They decide
+-- three things, so that voiding a file undoes all of what it did:
+--   - Whether a rep is on the passport: only if a file that isn't voided
+--     lists them. A rep added by a file with a mistyped email disappears
+--     when that file is voided, instead of keeping a passport for good.
+--   - The rep's name: the latest file that isn't voided and gave one, or
+--     the name they were added with.
+--   - The rep's team: the latest file that isn't voided and gave one.
+-- "Latest" is the order the files went in (imports.seq).
+create table public.rep_listings (
+  import_id uuid not null references public.imports (id),
+  rep_id uuid not null references public.reps (id),
+  name text,
+  team text,
+  created_at timestamptz not null default now(),
+  constraint rep_listings_pkey primary key (import_id, rep_id),
+  constraint rep_listings_name_not_blank check (name is null or name ~ '\S'),
+  constraint rep_listings_team_not_blank check (team is null or team ~ '\S')
+);
+
+create index rep_listings_rep_id_idx on public.rep_listings (rep_id);
+
+comment on table public.rep_listings is 'Which reps each import listed, and the name or team it gave (null: left alone). Decides who is on the passport and their current name and team (see rep_details).';
+
+create trigger rep_listings_follow_their_import
+before insert on public.rep_listings
+for each row execute function public.rows_follow_their_import();
+
+-- Each rep as the passport sees them now: their current name and team from
+-- the files that aren't voided, and whether any such file lists them at all.
+-- No email, so it can be read without one. security_invoker, so it runs
+-- with the reader's own rights.
+create view public.rep_details
+with (security_invoker = true)
+as
+select
+  r.id as rep_id,
+  r.slug,
+  coalesce(
+    (
+      select l.name
+      from public.rep_listings l
+      join public.imports i on i.id = l.import_id
+      where l.rep_id = r.id and i.voided_at is null and l.name is not null
+      order by i.seq desc
+      limit 1
+    ),
+    r.name
+  ) as name,
+  (
+    select l.team
+    from public.rep_listings l
+    join public.imports i on i.id = l.import_id
+    where l.rep_id = r.id and i.voided_at is null and l.team is not null
+    order by i.seq desc
+    limit 1
+  ) as team,
+  exists (
+    select 1
+    from public.rep_listings l
+    join public.imports i on i.id = l.import_id
+    where l.rep_id = r.id and i.voided_at is null
+  ) as listed,
+  r.created_at
+from public.reps r;
+
+comment on view public.rep_details is 'Per rep: slug, current name and team (latest import that isn''t voided and gave one), and listed (some import that isn''t voided lists them). No email.';
 
 -- Contributions ------------------------------------------------------------------
 
@@ -246,10 +357,12 @@ create index contributions_rep_id_idx on public.contributions (rep_id);
 comment on table public.contributions is 'What each import added per rep and kind. Counts are sums over imports that aren''t voided.';
 comment on column public.contributions.amount is 'How many more (or fewer, for a correction). Sessions and the quota are 1 or -1.';
 
--- Club Express is two set sessions, so neither can be credited before its
--- day: a file dated before the Spring session can't say a rep went to it.
--- The same days as CLUB_EXPRESS in src/config.ts: change both together. And
--- nothing can be added to a file that's been voided.
+-- Club Express is two set sessions in 2027, Spring then Fall, so neither can
+-- be credited before its day: a file dated before the Fall session can't
+-- say a rep went to it. The same days as CLUB_EXPRESS in src/config.ts:
+-- change both together. (The Fall date is a placeholder, the same day as
+-- Fall 2026, until it's confirmed.) And nothing can be added to a file
+-- that's been voided.
 create function public.contributions_follow_the_rules()
 returns trigger
 language plpgsql
@@ -262,11 +375,11 @@ begin
   if file.voided_at is not null then
     raise exception 'That import was voided, so nothing more can be added to it.';
   end if;
-  if new.kind = 'club_express_fall' and file.as_of < date '2026-10-14' then
-    raise exception 'Club Express Fall is on 2026-10-14, after this file''s date (%).', file.as_of;
-  end if;
   if new.kind = 'club_express_spring' and file.as_of < date '2027-06-17' then
     raise exception 'Club Express Spring is on 2027-06-17, after this file''s date (%).', file.as_of;
+  end if;
+  if new.kind = 'club_express_fall' and file.as_of < date '2027-10-14' then
+    raise exception 'Club Express Fall is on 2027-10-14, after this file''s date (%).', file.as_of;
   end if;
   return new;
 end;
@@ -279,7 +392,7 @@ for each row execute function public.contributions_follow_the_rules();
 -- Supplier growth targets ---------------------------------------------------------
 
 -- The sixth requirement: did the rep hit their supplier growth target? It
--- comes from an outside report once the fiscal year closes, as a plain yes
+-- comes from an outside report (in July and December), as a plain yes
 -- or no per rep, on an import file like everything else. Every report is
 -- kept; the one that counts is the latest (by report day, then by when it
 -- was imported) from a file that hasn't been voided. So a later report can
@@ -301,9 +414,14 @@ create index growth_reports_rep_id_idx on public.growth_reports (rep_id);
 
 comment on table public.growth_reports is 'Every supplier growth-target report. The latest from a file that isn''t voided counts (see growth_targets).';
 
+create trigger growth_reports_follow_their_import
+before insert on public.growth_reports
+for each row execute function public.rows_follow_their_import();
+
 -- The growth target that counts for each rep: their latest report from a
--- file that hasn't been voided. A rep with none isn't here. security_invoker,
--- so it runs with the reader's own rights.
+-- file that hasn't been voided, by report day and then by the order the
+-- files went in. A rep with none isn't here. security_invoker, so it runs
+-- with the reader's own rights.
 create view public.growth_targets
 with (security_invoker = true)
 as
@@ -315,7 +433,7 @@ select distinct on (g.rep_id)
 from public.growth_reports g
 join public.imports i on i.id = g.import_id
 where i.voided_at is null
-order by g.rep_id, g.reported_on desc, i.imported_at desc;
+order by g.rep_id, g.reported_on desc, i.seq desc;
 
 comment on view public.growth_targets is 'Per rep, the supplier growth-target result that counts: the latest report from a file that isn''t voided.';
 
@@ -361,5 +479,5 @@ comment on view public.rep_counts is 'Per rep and kind: the sum of contributions
 -- The functions above only ever run as triggers, so nobody needs to call
 -- them directly. Supabase can grant new functions in public to the API
 -- roles by default, so take that away.
-revoke all on function public.reps_fill_slug(), public.reps_on_update(), public.imports_follow_the_rules(), public.contributions_follow_the_rules()
+revoke all on function public.reps_fill_slug(), public.reps_on_update(), public.imports_follow_the_rules(), public.contributions_follow_the_rules(), public.rows_follow_their_import()
   from public, anon, authenticated, service_role;

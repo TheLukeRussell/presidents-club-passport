@@ -1,5 +1,6 @@
--- passport_counts: what the public passport reads. One row per rep with
--- their slug, name and team, and how many of each kind of stamp they have,
+-- passport_counts: what the public passport reads. One row per rep listed
+-- by a file that isn't voided (see rep_details), with their slug, current
+-- name and team, and how many of each kind of stamp they have,
 -- plus their supplier growth-target result. Nothing else: no emails, no
 -- event names, suppliers, places or dates. The browser works out the rest
 -- (minimums met, standings) from these counts in src/lib/rules.ts.
@@ -59,17 +60,18 @@ as $$
     c.hub_training,
     c.club_express_fall + c.club_express_spring,
     -- Whether one of the Club Express stamps is for Fall (0 or 1). It
-    -- matters on the Spring day itself: a count of one could be Fall
-    -- (Spring still to come, so still on track) or Spring (Fall missed, so
-    -- out of reach). Both sessions are set, program-wide events, so it says
+    -- matters on the Fall day itself: a count of one could be Spring
+    -- (Fall is today, so still on track) or Fall (Spring missed, so out of
+    -- reach). Both sessions are set, program-wide events, so it says
     -- no more than the passport's own on-track or out-of-reach line.
     c.club_express_fall,
     c.quota,
     -- True or false once reported; null until then.
     g.met
-  from public.reps r
-  join public.rep_counts c on c.rep_id = r.id
-  left join public.growth_targets g on g.rep_id = r.id
+  from public.rep_details r
+  join public.rep_counts c on c.rep_id = r.rep_id
+  left join public.growth_targets g on g.rep_id = r.rep_id
+  where r.listed
 $$;
 
 revoke all on function passport_internal.passport_counts() from public, anon, authenticated, service_role;
