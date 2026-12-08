@@ -55,6 +55,8 @@ npx supabase link --project-ref <your-project-ref>
 npx supabase db push       # applies supabase/migrations
 ```
 
+Applied any other way (the SQL Editor, say), the project's migration history gets that day's timestamps instead of the ones in these file names. Before the first `npx supabase db push` on such a project, run `npx supabase migration list` and line the two up with `npx supabase migration repair`, so the CLI doesn't try to run them again.
+
 ### 3. Run the seed (test data, optional)
 
 `supabase/seed.sql` holds the demo's 60 made-up reps (all `@example.com`) and their numbers, as pretend files from pretend contributors: a roster dated December 1, 2026 with every rep, then one file a month each from `seed-trainings`, `seed-fairs`, `seed-hub` and `seed-club-express`, January to October 2027. Each goes in through `record_import`, the same as a real file. Counts only: no event, supplier or course names.
