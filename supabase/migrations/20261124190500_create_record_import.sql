@@ -8,7 +8,7 @@
 --
 -- It takes what scripts/import-passport.js has already read and checked:
 --   {
---     "contributor": "shannon",            who sent it (a column map name)
+--     "contributor": "fairs-team",         who sent it (a column map name)
 --     "file_name": "fairs-december.xlsx",
 --     "file_sha256": "…",                  fingerprint of the file's bytes
 --     "content_sha256": "…",               fingerprint of what it says

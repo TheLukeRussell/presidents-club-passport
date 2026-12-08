@@ -1,0 +1,12 @@
+{
+  "$comment": "A sample column map. Copy it to import-maps/<contributor>.json (lowercase words joined by hyphens, like fairs-team.json) and list that person's own header names. Any field left out still matches the standard names in the template. Numbered copies match too: \"Fair\" also catches \"Fair 1\", \"Fair 2\" and so on, and they're added up.",
+  "label": "Example (fairs and Hub courses)",
+  "sheet": "Q3 totals",
+  "columns": {
+    "email": ["Work email"],
+    "first_name": ["Rep first"],
+    "last_name": ["Rep last"],
+    "supplier_fair": ["Fair"],
+    "hub_training": ["Hub completions"]
+  }
+}

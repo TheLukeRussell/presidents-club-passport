@@ -130,7 +130,7 @@ for each row execute function public.reps_on_update();
 -- what's new: importing one twice would count it twice.
 create table public.imports (
   id uuid primary key default gen_random_uuid(),
-  -- Who sent it, as named when it was imported: shannon, fairs-team. Each
+  -- Who sent it, as named when it was imported: fairs-team, hub-admin. Each
   -- contributor's column map lives in import-maps/ in the repo.
   contributor text not null,
   -- The file's name, for the record.

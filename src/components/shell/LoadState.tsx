@@ -47,7 +47,7 @@ export function LoadState({ screen }: Props) {
           </h1>
           <p className="state__text">
             {live
-              ? 'The passport data loaded, but it doesn’t list any reps yet. Once the attendance import adds them, every rep gets a passport and the board ranks everyone.'
+              ? 'The passport data loaded, but it doesn’t list any reps yet. Once the first import adds them, every rep gets a passport and the board ranks everyone.'
               : 'The passport data loaded, but it doesn’t list any reps yet. Once the sheet has them, every rep gets a passport and the board ranks everyone.'}
           </p>
           <button type="button" className="btn" onClick={retry}>

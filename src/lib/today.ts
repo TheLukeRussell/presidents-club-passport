@@ -1,6 +1,6 @@
 // The real date in the program's time zone, as YYYY-MM-DD. The demo never
 // calls this: it keeps DEMO_TODAY so its story holds. The live passport and
-// the attendance importer do.
+// the passport importer do.
 
 import { PROGRAM_TIME_ZONE } from '../config.ts'
 

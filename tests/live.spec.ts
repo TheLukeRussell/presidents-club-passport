@@ -159,7 +159,7 @@ test('no reps yet says so, and a failed read says so with a way to try again', a
   await fakeSupabase(page, { rows: [] })
   await page.goto('./')
   await expect(page.getByRole('heading', { name: 'No passports yet' })).toBeVisible()
-  await expect(page.getByText(/attendance import adds them/)).toBeVisible()
+  await expect(page.getByText(/first import adds them/)).toBeVisible()
 
   await page.unrouteAll({ behavior: 'ignoreErrors' })
   await fakeSupabase(page, { ...ROSTER, fail: true })

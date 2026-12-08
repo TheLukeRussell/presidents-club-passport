@@ -21,6 +21,12 @@ dist
 .env.*
 # The template has no secrets in it, so it is committed.
 !.env.example
+# Two exceptions, both made-up @example.com reps only: the blank import
+# template contributors can fill in, and the test workbooks for the .xlsx
+# reader. Anything else stays out, wherever it's dropped.
+!templates/passport-import-template.xlsx
+!src/lib/fixtures/*.xlsx
+!src/lib/fixtures/*.xls
 # npm run import writes the real sheet here: real names, public repo.
 public/data/local.json
 

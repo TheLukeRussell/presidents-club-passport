@@ -148,7 +148,7 @@ export function toStampRow(raw: Record<string, unknown>): StampRow | string {
   const activity = parseActivity(raw.activity)
   if (!activity) return `no activity it knows (“${text(raw.activity)}”)`
   // A result from an outside report, not a stamp for something attended.
-  if (activity === 'growth') return 'a supplier growth target isn’t a stamp: it comes in as a met/not met result (see the attendance importer)'
+  if (activity === 'growth') return 'a supplier growth target isn’t a stamp: it comes in as a met/not met result (see the passport importer)'
   const date = parseDate(raw.date)
   if (!date) return `no date it can read (“${text(raw.date)}”)`
   // Fairs and Club Express happen in a room. Trainings say which they were,
