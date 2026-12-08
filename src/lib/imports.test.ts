@@ -24,7 +24,7 @@ import {
   type ReadResult,
 } from './imports'
 import type { Cell } from './xlsx'
-import { readXlsx } from './xlsx'
+import { readXlsx, UnreadableCell } from './xlsx'
 
 const STANDARD: ColumnMap = { contributor: 'fairs-team', columns: {} }
 const read = (grid: Cell[][], map = STANDARD) => {
@@ -185,6 +185,20 @@ describe('reading values and headers it used to get wrong', () => {
     expect(readRows([['Email', 'Name', 'Fairs', 'Supplier fairs'], ['a@example.com', 'A', 1, 1]], STANDARD)).toMatch(/all read as Supplier fairs/)
     // Numbered columns alone are added up.
     expect(read([['Email', 'Name', 'Fair 1', 'Fair 2'], ['a@example.com', 'A', 1, 1]]).rows[0].amounts).toEqual({ supplier_fair: 2 })
+  })
+
+  it('leaves out a row with a cell the reader couldn’t read, and says why', () => {
+    const result = read([
+      ['Email', 'Name', 'Supplier fairs', 'Growth target'],
+      ['a@example.com', 'A', new UnreadableCell('#N/A', 'VLOOKUP(A2,Fairs!A:B,2,0)'), 'Met'],
+      ['b@example.com', 'B', new UnreadableCell(null, 'SUM(C2:C9)'), ''],
+      ['c@example.com', 'C', 2, ''],
+    ])
+    expect(result.rows.map((r) => r.email)).toEqual(['c@example.com'])
+    expect(result.skipped).toEqual([
+      'Row 2 (a@example.com): Supplier fairs: the cell shows #N/A. Nothing from this row was read.',
+      'Row 3 (b@example.com): Supplier fairs: the cell is a formula with no saved result (open the file in Excel, save it, and import it again). Nothing from this row was read.',
+    ])
   })
 
   it('calls out headers it doesn’t read that look like counts', () => {

@@ -18,7 +18,7 @@
 // Imports carry .ts extensions so the Node script can load this directly.
 
 import { clubExpress, TEAMS } from '../config.ts'
-import type { Cell } from './xlsx.ts'
+import { isUnreadable, type Cell } from './xlsx.ts'
 
 // The kinds of count a file can add to. The same names as the
 // contributions.kind column in Supabase.
@@ -230,6 +230,17 @@ export function readRows(grid: readonly (readonly Cell[])[], map: ColumnMap): Re
     const row = grid[i]
     const line = i + 1
     if (row.every((c) => c === null || String(c).trim() === '')) continue
+    // A cell the reader couldn't get a value from (#N/A, or a formula saved
+    // without its result) in any column it reads: the whole row is left out
+    // and says why, rather than counting it as blank.
+    const unreadable = columns.filter((c) => isUnreadable(row[c.index]))
+    if (unreadable.length) {
+      const emailCell = cell(row, at('email')[0])
+      const who = emailCell !== null && !isUnreadable(emailCell) && String(emailCell).trim() ? ` (${String(emailCell).trim().toLowerCase()})` : ''
+      const why = unreadable.map((c) => `${c.header}: ${(row[c.index] as { reason: string }).reason}`).join('; ')
+      skipped.push(`Row ${line}${who}: ${why}. Nothing from this row was read.`)
+      continue
+    }
     const email = String(cell(row, at('email')[0]) ?? '').trim().toLowerCase()
     if (!email) {
       skipped.push(`Row ${line}: no email`)
