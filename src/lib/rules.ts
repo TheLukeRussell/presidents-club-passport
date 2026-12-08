@@ -35,8 +35,8 @@ export interface RepStats {
 }
 
 // Stamps dated after today haven't happened yet, so they don't count. The
-// live passport's stamps have no date (it only has counts, and Supabase
-// refuses a stamp dated after today), so they always count.
+// live passport's stamps have no date (Supabase only has counts, and it
+// refuses a file dated after today), so they always count.
 export function countedStamps(model: Model, rep: Rep, ctx: Context): Stamp[] {
   return stampsOf(model, rep).filter((stamp) => stamp.date <= ctx.today)
 }

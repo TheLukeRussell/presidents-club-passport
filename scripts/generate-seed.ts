@@ -1,28 +1,45 @@
 // Writes supabase/seed.sql from the demo's sample data, so a new Supabase
-// project can start with the same 60 test reps and their stamps. It only
+// project can start with the same 60 test reps and their numbers. It only
 // writes the file: nothing here connects to a database. Run it with
 //   npm run seed
 // or point it at another file shaped like passport.json:
 //   npm run seed -- path/to/data.json
 //
+// The database keeps a running tally: each contributor's file adds what's
+// new per rep, and the passport shows the sums. So the seed is a set of
+// pretend files, one per contributor per month, as if each team had sent a
+// monthly total:
+//   - seed-roster, on the program's first day: every rep, name and team,
+//     with no numbers, so reps with nothing yet still get a passport.
+//   - seed-trainings (in person and virtual), seed-fairs, seed-hub and
+//     seed-club-express, one file a month each, dated the month's last day.
+// Each one goes in through public.record_import, the same function the
+// importer calls, so the seed follows the same rules as a real file.
+//
+// The sample's stamps run July 2026 to June 2027, and the database refuses
+// a file dated after today. So a month goes in once it's over (US Eastern),
+// and running the seed again later adds the months that have closed since.
+//
 // Nothing real goes in the seed, even if the input has it:
 //   - A rep whose email isn't @example.com is swapped for a numbered test rep
 //     (test.rep.01@example.com, "Test Rep 01"). The sample's reps are already
 //     made up and use example.com, so they come through as they are.
-//   - Supplier names are real brands, so each one becomes "Supplier A",
-//     "Supplier B" and so on, in the order of SUPPLIERS in src/config.ts. Hub
-//     course titles that name a real product get a plain title instead.
-//   - A last check fails the run if any supplier or product name survived.
+//   - The tally holds counts only, never an event, supplier or course, so
+//     none of those names reach the file. A last check fails the run if one
+//     did anyway, or if any email isn't example.com.
 //
-// The SQL only inserts, and skips anything already there (on conflict do
-// nothing), so running it twice is harmless. It never updates or deletes.
+// The SQL only adds. Each pretend file has a fixed fingerprint, and one
+// that's already in is skipped, so running it twice is harmless. It never
+// updates or deletes anything.
 
+import { createHash } from 'node:crypto'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { CLUB_EXPRESS, DEMO_EVENTS, SUPPLIERS } from '../src/config.ts'
-import { activityFor, activityKey, QUOTA_TITLE, type ActivityRow } from '../src/data/activity-types.ts'
+import { CLUB_EXPRESS, ISSUE_DATE, PROGRAM_TIME_ZONE, SUPPLIERS, TEAMS } from '../src/config.ts'
+import { activityTypeOf } from '../src/data/activity-types.ts'
 import type { RepRow, StampRow } from '../src/data/types.ts'
+import { contentKey, KINDS, ONCE, type Kind, type RecordImportPayload, type RepRow as FileRow } from '../src/lib/imports.ts'
 import { cleanData } from '../src/lib/sheet.ts'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
@@ -40,36 +57,7 @@ if (!Array.isArray(body.reps) || !Array.isArray(body.stamps)) fail(`${input} sho
 const { data, problems } = cleanData(body.reps as Record<string, unknown>[], body.stamps as Record<string, unknown>[])
 if (problems.length) console.warn(`${problems.length} rows skipped or fixed on the way in:\n  ${problems.join('\n  ')}`)
 
-// Fake names ------------------------------------------------------------------
-
-const letter = (i: number) => (i < 26 ? String.fromCharCode(65 + i) : `${String.fromCharCode(65 + Math.floor(i / 26) - 1)}${String.fromCharCode(65 + (i % 26))}`)
-const known = [...SUPPLIERS] as string[]
-const suppliersSeen = [...new Set(data.stamps.map((s) => s.supplier).filter(Boolean))]
-// Suppliers in config keep their place, so the same brand is the same letter
-// every time. Anything else in the input gets the letters after them.
-const supplierOrder = [...known, ...suppliersSeen.filter((s) => !known.some((k) => k.toLowerCase() === s.toLowerCase()))]
-const fakeSupplier = (name: string) => {
-  const i = supplierOrder.findIndex((s) => s.toLowerCase() === name.toLowerCase())
-  return `Supplier ${letter(i)}`
-}
-
-// Hub course titles that name a product. The rest are plain already.
-const PLAIN_COURSE: Record<string, string> = {
-  'Meraki fundamentals': 'Cloud networking fundamentals',
-  'Instant On basics': 'Small business Wi-Fi basics',
-  'Toughbook lineup': 'Rugged laptop lineup',
-  'Mist wireless overview': 'AI wireless overview',
-}
-// Names that mustn't appear anywhere in the output, beyond the suppliers.
-const PRODUCTS = ['Meraki', 'Instant On', 'Toughbook', 'Mist']
-
-// Training titles carry the supplier's name ("Zebra solutions workshop"), so
-// swap it wherever it appears.
-const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-const withoutSuppliers = (text: string) =>
-  supplierOrder.reduce((out, name) => out.replace(new RegExp(`\\b${escapeRegExp(name)}\\b`, 'gi'), fakeSupplier(name)), text)
-
-const fakeEvent = (row: StampRow) => withoutSuppliers(PLAIN_COURSE[row.event] ?? row.event)
+// Reps ----------------------------------------------------------------------------
 
 // Reps whose email isn't example.com become numbered test reps, in the order
 // they appear, keeping their team.
@@ -86,129 +74,181 @@ const reps: RepRow[] = data.reps.map((rep) => {
   repEmail.set(rep.rep_email, email)
   return { ...rep, rep_email: email, rep_name: `Test Rep ${n}` }
 })
+const repByEmail = new Map(reps.map((r) => [r.rep_email, r]))
 
-// Activities and stamps -----------------------------------------------------
+// Stamps to counts --------------------------------------------------------------
 
-const activities = new Map<string, ActivityRow>()
-const addActivity = (a: ActivityRow) => {
-  const key = activityKey(a)
-  if (!activities.has(key)) activities.set(key, a)
-  return key
-}
-
-interface SeedStamp {
-  email: string
-  activity: string // activityKey
-  earned_at: string
-  source: 'import' | 'admin'
-}
-const stamps: SeedStamp[] = []
-const skipped: string[] = []
-for (const row of data.stamps) {
-  const fake: StampRow = {
-    ...row,
-    rep_email: repEmail.get(row.rep_email)!,
-    event: fakeEvent(row),
-    supplier: row.supplier ? fakeSupplier(row.supplier) : '',
+// Which kind of count a sample stamp is. Club Express goes to Fall or Spring
+// by its day; anything else isn't a session the program has.
+function kindOf(row: StampRow): Kind | string {
+  if (row.activity === 'club') {
+    const session = CLUB_EXPRESS.find((s) => s.date === row.date)
+    if (!session) return `a Club Express stamp dated ${row.date}, which isn't the day of either session`
+    return session === CLUB_EXPRESS[0] ? 'club_express_fall' : 'club_express_spring'
   }
-  const activity = activityFor(fake)
-  if (typeof activity === 'string') {
-    skipped.push(`${row.rep_email}: ${activity}`)
+  if (row.activity === 'growth') return 'a supplier growth target, which is a result rather than a count'
+  const type = activityTypeOf(row.activity, row.format)
+  return type as Kind
+}
+
+// Who would send each kind, as the pretend contributors.
+const CONTRIBUTOR: Record<Kind, string> = {
+  in_person_training: 'seed-trainings',
+  virtual_training: 'seed-trainings',
+  supplier_fair: 'seed-fairs',
+  hub_training: 'seed-hub',
+  club_express_fall: 'seed-club-express',
+  club_express_spring: 'seed-club-express',
+  quota: 'seed-quota',
+}
+
+// The last day of a YYYY-MM month.
+const monthEnd = (month: string) => {
+  const [y, m] = month.split('-').map(Number)
+  return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10)
+}
+
+// file → rep → kind → amount. The same activity stamped twice for a rep
+// counts once, like the demo: the same event on the same day, or the same
+// Hub course on any day. Sessions and the quota count once in all.
+const files = new Map<string, { contributor: string; month: string; amounts: Map<string, Partial<Record<Kind, number>>> }>()
+const seen = new Set<string>()
+const skipped: string[] = []
+for (const row of [...data.stamps].sort((a, b) => a.date.localeCompare(b.date))) {
+  const email = repEmail.get(row.rep_email)!
+  const kind = kindOf(row)
+  if (!(KINDS as readonly string[]).includes(kind)) {
+    skipped.push(`${email}: ${kind}`)
     continue
   }
-  const key = addActivity(activity)
-  // One stamp per rep per activity, like the table. A Hub course finished on
-  // two days keeps the first.
-  if (stamps.some((s) => s.email === fake.rep_email && s.activity === key)) continue
-  stamps.push({ email: fake.rep_email, activity: key, earned_at: row.date, source: activity.type === 'quota' ? 'admin' : 'import' })
+  const k = kind as Kind
+  const key = ONCE.includes(k) ? `${email}|${k}` : `${email}|${k}|${row.event.toLowerCase()}|${k === 'hub_training' ? '' : row.date}`
+  if (seen.has(key)) continue
+  seen.add(key)
+  const month = row.date.slice(0, 7)
+  const contributor = CONTRIBUTOR[k]
+  const id = `${contributor}:${month}`
+  const file = files.get(id) ?? { contributor, month, amounts: new Map() }
+  const amounts = file.amounts.get(email) ?? {}
+  amounts[k] = (amounts[k] ?? 0) + 1
+  file.amounts.set(email, amounts)
+  files.set(id, file)
 }
 if (skipped.length) console.warn(`${skipped.length} stamps left out:\n  ${skipped.join('\n  ')}`)
 
-// Both Club Express sessions and the quota belong on the calendar even before
-// anyone has a stamp for them.
-for (const session of CLUB_EXPRESS) {
-  addActivity({ type: 'club_express', title: session.title, supplier: null, location: DEMO_EVENTS.club.location, event_date: session.date })
+// Pretend files -----------------------------------------------------------------
+
+const sha256 = (text: string) => createHash('sha256').update(text).digest('hex')
+// The roster is dated the day the passports were issued.
+const START = ISSUE_DATE
+
+const repEntry = (r: RepRow) => ({ email: r.rep_email, name: r.rep_name, team: r.team || null })
+
+const payloads: RecordImportPayload[] = []
+
+// The roster: everyone, before any numbers.
+payloads.push({
+  contributor: 'seed-roster',
+  file_name: `seed-roster ${START} (sample data)`,
+  file_sha256: sha256(`seed:seed-roster:${START}`),
+  content_sha256: sha256(`seed:roster:${reps.map((r) => r.rep_email).sort().join('\n')}`),
+  as_of: START,
+  row_count: reps.length,
+  reps: reps.map(repEntry),
+  contributions: [],
+  growth: [],
+})
+
+const byMonthThenName = [...files.values()].sort((a, b) => a.month.localeCompare(b.month) || a.contributor.localeCompare(b.contributor))
+for (const file of byMonthThenName) {
+  const emails = [...file.amounts.keys()].sort()
+  // The same fingerprint of what it says that the importer takes, so a real
+  // file with the very same numbers is flagged as a repeat.
+  const rows: FileRow[] = emails.map((email, i) => ({ line: i + 2, email, name: null, team: null, amounts: file.amounts.get(email)!, growth: null }))
+  payloads.push({
+    contributor: file.contributor,
+    file_name: `${file.contributor} ${file.month} (sample data)`,
+    file_sha256: sha256(`seed:${file.contributor}:${file.month}`),
+    content_sha256: sha256(contentKey(rows)),
+    as_of: monthEnd(file.month),
+    row_count: emails.length,
+    // Names and teams come along too, the same as the roster's, so each file
+    // stands on its own.
+    reps: emails.map((email) => repEntry(repByEmail.get(email)!)),
+    contributions: emails.flatMap((email) =>
+      KINDS.filter((k) => file.amounts.get(email)![k]).map((kind) => ({ email, kind, amount: file.amounts.get(email)![kind]! })),
+    ),
+    growth: [],
+  })
 }
-addActivity({ type: 'quota', title: QUOTA_TITLE, supplier: null, location: null, event_date: null })
 
 // SQL ---------------------------------------------------------------------------
 
-const lit = (value: string | null) => (value === null ? 'null' : `'${value.replace(/'/g, "''")}'`)
-const dateLit = (value: string | null) => (value === null ? 'null::date' : `date ${lit(value)}`)
-
-const byKey = (a: ActivityRow, b: ActivityRow) =>
-  a.type.localeCompare(b.type) || (a.event_date ?? '').localeCompare(b.event_date ?? '') || a.title.localeCompare(b.title)
-const activityList = [...activities.values()].sort(byKey)
-const stampList = [...stamps].sort((a, b) => a.earned_at.localeCompare(b.earned_at) || a.email.localeCompare(b.email) || a.activity.localeCompare(b.activity))
-
-const repValues = reps.map((r) => `  (${lit(r.rep_email)}, ${lit(r.rep_name)}, ${lit(r.team || null)})`).join(',\n')
-const activityValues = activityList
-  .map((a) => `  (${lit(a.type)}, ${lit(a.title)}, ${lit(a.supplier)}, ${lit(a.location)}, ${dateLit(a.event_date)})`)
-  .join(',\n')
-const stampValues = stampList
-  .map((s) => {
-    const a = activities.get(s.activity)!
-    return `  (${lit(s.email)}, ${lit(a.type)}, ${lit(a.title)}, ${dateLit(a.event_date)}, ${dateLit(s.earned_at)}, ${lit(s.source)})`
-  })
-  .join(',\n')
+const json = payloads.map((p) => `  ${JSON.stringify(p)}`).join(',\n')
+if (json.includes('$seed$')) fail('Stopped: the data contains the SQL quote marker $seed$. Nothing was written.')
+const numbers = payloads.reduce((n, p) => n + p.contributions.reduce((m, c) => m + c.amount, 0), 0)
 
 const sql = `-- Test data for a new Supabase project: the demo's made-up reps and their
--- stamps, with every supplier name swapped for a fake one.
+-- numbers, as pretend monthly files from pretend contributors.
 --
 -- Generated by scripts/generate-seed.ts from ${relative(ROOT, input) || input}. Don't edit
 -- it by hand: change the script or the data and run \`npm run seed\` again.
 --
--- It only inserts, and skips anything that's already there, so it's safe to
--- run twice. It never updates or deletes. Run it after the migrations.
+-- Run it after the migrations, as the postgres role (the SQL editor does).
+-- Each file goes in through public.record_import, the same as a real one.
+-- It only adds: a file that's already in is skipped, so it's safe to run
+-- twice, and it never updates or deletes.
 --
--- The stamps keep the sample's dates, July 2026 to June 2027. The database
--- refuses a stamp dated after today, so only the ones whose day has come
--- (US Eastern) go in. Run it again later and the rest arrive as their days
--- come round.
+-- ${payloads.length} files: the roster on ${START}, then one per contributor per month,
+-- dated the month's last day. The database refuses a file dated after today,
+-- so only the months that are over (${PROGRAM_TIME_ZONE}) go in. Run it again later
+-- and the rest arrive as their months close.
 --
--- No supplier growth-target results: those come once the year closes. Each
--- rep's passport address (slug) is filled in by the database from the name.
+-- No quota or supplier growth-target results: those come once the year
+-- closes. Each rep's passport address (slug) is filled in by the database.
 
-begin;
-
--- ${reps.length} reps. All example.com.
-insert into public.reps (email, name, team) values
-${repValues}
-on conflict (email) do nothing;
-
--- ${activityList.length} activities.
-insert into public.activities (type, title, supplier, location, event_date) values
-${activityValues}
-on conflict on constraint activities_identity_key do nothing;
-
--- ${stampList.length} stamps, matched to their rep by email and to their activity by
--- type, title and day. Only those dated today or earlier go in.
-insert into public.stamps (rep_id, activity_id, earned_at, source)
-select r.id, a.id, v.earned_at, v.source
-from (values
-${stampValues}
-) as v (email, type, title, event_date, earned_at, source)
-join public.reps r on r.email = v.email
-join public.activities a on a.type = v.type and a.title = v.title and a.event_date is not distinct from v.event_date
-where v.earned_at <= (now() at time zone 'America/New_York')::date
-on conflict (rep_id, activity_id) do nothing;
-
-commit;
+do $do$
+declare
+  file jsonb;
+  today date := (now() at time zone '${PROGRAM_TIME_ZONE}')::date;
+  added int := 0;
+begin
+  for file in
+    select value from jsonb_array_elements($seed$[
+${json}
+]$seed$::jsonb) with ordinality as f(value, n)
+    order by (value->>'as_of')::date, n
+  loop
+    -- Not yet: its month isn't over.
+    continue when (file->>'as_of')::date > today;
+    -- Already in, from an earlier run.
+    continue when exists (select 1 from public.imports i where i.file_sha256 = file->>'file_sha256');
+    perform public.record_import(file);
+    added := added + 1;
+  end loop;
+  raise notice 'Seed: % new files imported.', added;
+end
+$do$;
 `
 
-// Last line of defence: no supplier, product or non-example.com email made it
-// through. Team names are the company's own business units, so they're left
-// alone, and they sit outside the strings checked here.
-const checked = [...reps.flatMap((r) => [r.rep_email, r.rep_name]), ...activityList.flatMap((a) => [a.title, a.supplier ?? '', a.location ?? ''])]
-const leaks = [...known, ...suppliersSeen, ...PRODUCTS].filter((name) =>
-  checked.some((text) => new RegExp(`\\b${escapeRegExp(name)}\\b`, 'i').test(text)),
-)
-if (leaks.length) fail(`Stopped: the seed would still name ${[...new Set(leaks)].join(', ')}. Nothing was written.`)
-const badEmail = reps.find((r) => !r.rep_email.endsWith('@example.com'))
-if (badEmail) fail(`Stopped: ${badEmail.rep_email} isn't an example.com address. Nothing was written.`)
+// Last line of defence: no supplier, product or event name, and no email
+// that isn't example.com, made it into the file. Team names are the
+// company's own business units (one shares a supplier's name), so they're
+// checked against the known list and left out of the name check.
+const unknownTeam = reps.find((r) => r.team && !(TEAMS as readonly string[]).includes(r.team))
+if (unknownTeam) fail(`Stopped: ${unknownTeam.rep_email} is on team “${unknownTeam.team}”, which isn't one of ${TEAMS.join(', ')}. Nothing was written.`)
+const withoutTeams = JSON.stringify(payloads.map((p) => ({ ...p, reps: p.reps.map((r) => ({ ...r, team: null })) })))
+const PRODUCTS = ['Meraki', 'Instant On', 'Toughbook', 'Mist']
+const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+const names = [...new Set([...SUPPLIERS, ...PRODUCTS, ...data.stamps.map((s) => s.supplier).filter(Boolean), ...data.stamps.map((s) => s.event).filter(Boolean)])]
+const leaks = names.filter((name) => new RegExp(`\\b${escapeRegExp(name)}\\b`, 'i').test(withoutTeams))
+if (leaks.length) fail(`Stopped: the seed would still name ${leaks.join(', ')}. Nothing was written.`)
+const emails = json.match(/[a-z0-9._%+-]+@[a-z0-9.-]+/gi) ?? []
+const badEmail = emails.find((e) => !e.toLowerCase().endsWith('@example.com'))
+if (badEmail) fail(`Stopped: ${badEmail} isn't an example.com address. Nothing was written.`)
 
 mkdirSync(dirname(OUT), { recursive: true })
 writeFileSync(OUT, sql)
 console.log(
-  `Wrote ${reps.length} reps${swapped ? ` (${swapped} swapped for test reps)` : ''}, ${activityList.length} activities and ${stampList.length} stamps to ${relative(ROOT, OUT)}`,
+  `Wrote ${reps.length} reps${swapped ? ` (${swapped} swapped for test reps)` : ''} and ${numbers} numbers in ${payloads.length} files to ${relative(ROOT, OUT)}`,
 )
