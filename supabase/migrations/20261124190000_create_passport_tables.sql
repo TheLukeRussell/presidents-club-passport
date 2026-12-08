@@ -98,7 +98,7 @@ begin
   if new.slug is not null then
     return new;
   end if;
-  base := regexp_replace(normalize(lower(new.name), NFKD), '[̀-ͯ]', '', 'g');
+  base := regexp_replace(normalize(lower(new.name), NFKD), '[\u0300-\u036f]', '', 'g');
   base := translate(base, 'ıłøđð', 'ilodd');
   base := replace(replace(replace(replace(base, 'ß', 'ss'), 'æ', 'ae'), 'œ', 'oe'), 'þ', 'th');
   base := btrim(regexp_replace(base, '[^a-z0-9]+', '-', 'g'), '-');
