@@ -34,6 +34,14 @@ alter table public.rep_listings enable row level security;
 -- say exactly who gets what.
 revoke all on table public.reps, public.imports, public.contributions, public.growth_reports, public.rep_listings from anon, authenticated, service_role;
 revoke all on table public.growth_targets, public.rep_counts, public.rep_details from anon, authenticated, service_role;
+-- imports.seq is an identity column, which comes with a sequence, and
+-- Supabase's default privileges hand new sequences to the API roles too.
+-- Nobody needs it directly (record_import's inserts use it as the owner).
+do $$
+begin
+  execute format('revoke all on sequence %s from anon, authenticated, service_role', pg_get_serial_sequence('public.imports', 'seq'));
+end;
+$$;
 
 -- The service role (the importer):
 --   - Every table and the views that add them up: read.
