@@ -8,7 +8,7 @@
 // shape, the emblem, the text and the tilt all scale together.
 
 import { useEffect, useLayoutEffect, useRef, type CSSProperties } from 'react'
-import { FISCAL_YEAR, type Activity } from '../../config'
+import { PROGRAM_YEAR, type Activity } from '../../config'
 import type { Stamp as StampData } from '../../lib/model'
 import { stampLook, type StampShape } from '../../lib/stamps'
 import './Stamp.css'
@@ -55,7 +55,7 @@ interface Layout {
 }
 
 const name = (text: string, y: number, room: number, max: number, min = 11): Line => ({ text, y, room, size: fitSize(text, room, max, min), kind: 'name' })
-const year = (y: number, size: number, room: number): Line => ({ text: FISCAL_YEAR, y, size, room, kind: 'sub' })
+const year = (y: number, size: number, room: number): Line => ({ text: String(PROGRAM_YEAR), y, size, room, kind: 'sub' })
 
 // Each kind's emblem, name and year, placed so nothing crowds a point, a
 // notch or the narrow end of a shape. The emblem is the biggest thing on the

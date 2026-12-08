@@ -10,7 +10,7 @@
 // event, supplier, date or place, and the passport never shows those.
 
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { CLUB_EXPRESS, type Activity } from '../config'
+import { clubExpress, type Activity } from '../config'
 import { runtime } from '../runtime'
 import { DataError } from './source'
 import type { GrowthRow, PassportData, RepRow, StampRow, TrainingFormat } from './types'
@@ -49,7 +49,7 @@ export interface CountsRow {
   hub_training: number
   club_express: number
   // How many of the Club Express stamps are for Fall (0 or 1); the rest are
-  // Spring. Needed on the Spring day itself, when a count of one could be
+  // Spring. Needed on the Fall day itself, when a count of one could be
   // either.
   club_express_fall: number
   quota: number
@@ -79,12 +79,11 @@ function standIns(rep: string, n: number, activity: Activity, name: string, form
 // Club Express is two set events and the rule is both, so the rules match
 // each stamp to one of them. The view says how many stamps a rep has and how
 // many of those are for Fall; the rest are Spring. A bare count isn't enough
-// on the Spring day: one stamp could be Fall (Spring still to come, so on
-// track) or Spring (Fall missed, so out of reach). Anything past the two (an
+// on the Fall day: one stamp could be Spring (Fall still to come today, so on
+// track) or Fall (Spring missed, so out of reach). Anything past the two (an
 // extra session, say) stays unmatched and doesn't count, as in the demo.
 function clubStandIns(rep: string, n: number, fall: number): StampRow[] {
-  const [first, second] = CLUB_EXPRESS
-  const sessions = fall > 0 ? [first, second] : [second]
+  const sessions = fall > 0 ? [clubExpress('fall'), clubExpress('spring')] : [clubExpress('spring')]
   return Array.from({ length: n }, (_, i) => ({
     rep_email: rep,
     activity: 'club' as const,

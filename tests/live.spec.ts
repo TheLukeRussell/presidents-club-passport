@@ -7,14 +7,14 @@
 import { expect, test, type Page } from '@playwright/test'
 import { fakeSupabase, ROSTER, SERVICE } from './fakes.ts'
 
-// Early December of the program year: Club Express Fall has been, Spring
+// Early July of the program year: Club Express Spring has been, Fall
 // hasn't, and the year-end results are still to come.
-const TODAY = new Date('2026-12-07T15:00:00')
+const TODAY = new Date('2027-07-07T15:00:00')
 const MONTHS = /\b(January|February|March|April|May|June|July|August|September|October|November|December)\b/
 
 function watchSample(page: Page) {
   const sample: string[] = []
-  page.on('request', (r) => r.url().includes('data/passport.json') && sample.push(r.url()))
+  page.on('request', (r) => r.url().includes('data/passport') && sample.push(r.url()))
   return sample
 }
 
@@ -101,7 +101,7 @@ test('the growth target seal shows met, not met, or still to come', async ({ pag
   await expect(showing()).toContainText('The supplier growth target wasn’t met this year.')
   await page.goto('./#/passport/pat-rivera?page=8')
   await expect(seal()).not.toHaveClass(/is-sealed/)
-  await expect(showing()).toContainText('Supplier growth results land June 30')
+  await expect(showing()).toContainText('Supplier growth results final December 31, 2027')
 })
 
 test('the picker opens anyone’s passport, and the site comes back to the last one opened', async ({ page }) => {
@@ -126,8 +126,8 @@ test('the picker opens anyone’s passport, and the site comes back to the last 
 // A passport that's qualified celebrates on the cover the first time this
 // browser opens it, and only then. Nobody signs in, so it's per browser.
 test('a qualified passport celebrates the first time it’s opened here, and not again', async ({ page }) => {
-  // After the Spring session, so every count is one that can have happened.
-  await page.clock.setFixedTime(new Date('2027-06-20T15:00:00'))
+  // After the Fall session, so every count is one that can have happened.
+  await page.clock.setFixedTime(new Date('2027-10-20T15:00:00'))
   const done = { slug: 'qi-done', name: 'Qi Done', team: 'POSB', in_person_training: 4, virtual_training: 0, supplier_fair: 2, hub_training: 2, club_express: 2, club_express_fall: 1, quota: 1, growth_target_met: true }
   await fakeSupabase(page, { rows: [...ROSTER.rows, done] })
   await page.goto('./#/passport/qi-done?page=4')

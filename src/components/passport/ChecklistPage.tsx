@@ -3,7 +3,7 @@
 // with a tick once it's met. Once all six are in, a big QUALIFIED entry
 // stamp is on the page.
 
-import { ACTIVITIES, ACTIVITY_NAMES, CLUB_EXPRESS, FISCAL_YEAR, MINIMUMS, PROGRAM_YEAR, type Activity } from '../../config'
+import { ACTIVITIES, ACTIVITY_NAMES, CLUB_EXPRESS, MINIMUMS, PROGRAM_YEAR, type Activity } from '../../config'
 import { CHECKLIST_PAGE, pageForActivity } from '../../lib/book'
 import { lineMessage, progressLabel, resultsWhen } from '../../lib/messages'
 import type { Rep } from '../../lib/model'
@@ -39,8 +39,8 @@ function takes(activity: Activity): string {
   }
 }
 
-// "June 30" stays on one line.
-const keepDate = (text: string) => text.replace(/ (\d+)$/, '\u00a0$1')
+// "December 31, 2027" stays on one line.
+const keepDate = (text: string) => text.replace(/ ([A-Z][a-z]+) (\d{1,2}), (\d{4})$/, ' $1\u00a0$2,\u00a0$3')
 
 // "3 of 4 in person" may wrap, but only between the count and "in person".
 const keepTogether = (text: string) => text.replace(/(\d) of (\d)/, '$1\u00a0of\u00a0$2').replace('in person', 'in\u00a0person')
@@ -48,7 +48,7 @@ const keepTogether = (text: string) => text.replace(/(\d) of (\d)/, '$1\u00a0of\
 export function ChecklistPage({ stats, ctx, onGo, still }: Props) {
   const { qualified } = stats
   const message = lineMessage(stats, ctx)
-  const when = resultsWhen(stats)
+  const when = resultsWhen(stats, true)
   let note: { head?: string; sub: string } | null = null
   if (stats.outOfReach.length) note = message
   else if (!qualified && stats.activitiesDone) note = { head: 'On track', sub: `All four activities done. ${keepDate(when)}.` }
@@ -119,14 +119,16 @@ export function ChecklistPage({ stats, ctx, onGo, still }: Props) {
         >
           <rect x={4} y={4} width={292} height={116} rx={6} className="checklist__stamp-heavy" />
           <rect x={12} y={12} width={276} height={100} rx={3} className="checklist__stamp-light" />
-          <text x={150} y={36} textAnchor="middle" className="checklist__stamp-small" textLength={200} lengthAdjust="spacingAndGlyphs">
-            {`PRESIDENT’S CLUB ${PROGRAM_YEAR}`}
+          {/* The year sits at the bottom, the same as under every stamp, so the
+              top line is the club alone, spaced out to the same width. */}
+          <text x={150} y={36} textAnchor="middle" className="checklist__stamp-small" textLength={200} lengthAdjust="spacing">
+            PRESIDENT’S CLUB
           </text>
           <text x={150} y={80} textAnchor="middle" className="checklist__stamp-big" textLength={248} lengthAdjust="spacingAndGlyphs">
             QUALIFIED
           </text>
           <text x={150} y={102} textAnchor="middle" className="checklist__stamp-small">
-            {FISCAL_YEAR}
+            {PROGRAM_YEAR}
           </text>
         </svg>
       </div>

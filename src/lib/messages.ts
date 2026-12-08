@@ -21,17 +21,23 @@ export function joinAnd(items: string[]): string {
   return `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`
 }
 
-// "June 30", when the year-end results come in.
+// "December 31", the day the year-end results are final, for tight spots
+// like the data page. Sentences use resultsFinal, which has the year.
 export const resultsDay = () => longDate(QUOTA_DATE).replace(/, \d{4}$/, '')
+// "December 31, 2027".
+export const resultsFinal = () => longDate(QUOTA_DATE)
 
-// The year-end results still to come, as one sentence: "Quota and supplier
-// growth results land June 30". Empty once neither is pending.
-export function resultsWhen(stats: RepStats): string {
+// The year-end results still to come, as one sentence in the program's own
+// words: "Quota and supplier growth results final December 31". The
+// checklist asks for the year as well ("…December 31, 2027"); the status
+// lines leave it off, since the whole passport is 2027 and they're short on
+// room. Empty once neither is pending.
+export function resultsWhen(stats: RepStats, withYear = false): string {
   const pending = (['quota', 'growth'] as const).filter((r) => !stats.progress[r].met && stats.progress[r].reachable)
   if (!pending.length) return ''
   const names: Record<Result, string> = { quota: 'Quota', growth: 'Supplier growth' }
   const which = pending.length === 2 ? 'Quota and supplier growth' : names[pending[0]]
-  return `${which} results land ${resultsDay()}`
+  return `${which} results final ${withYear ? resultsFinal() : resultsDay()}`
 }
 
 // What one unmet minimum still takes, as a phrase: "2 more in-person
@@ -92,7 +98,7 @@ export function lineMessage(stats: RepStats, ctx: Context): { head: string; sub:
     }
   }
   // Say why when the growth target is the only thing missing and it was
-  // reported not met, before June 30 or after. Anything else out of reach
+  // reported not met, before December 31 or after. Anything else out of reach
   // once the year has closed gets the general line below.
   if (stats.outOfReach.length === 1 && stats.outOfReach[0] === 'growth' && stats.growthResult === false) {
     return { head: 'Out of reach this year', sub: 'The supplier growth target came in not met.' }

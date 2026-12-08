@@ -11,13 +11,13 @@ import { emailOf, modelOf, repOf, repRow, sheet, stampRow, stampsFor, TODAY } fr
 
 describe('the test stories', () => {
   it('read the way the brief talks', () => {
-    const rows = stampsFor('Ana', '3 in-person trainings, 1 virtual, 2 fairs, 1 Hub course, Club Express Fall')
+    const rows = stampsFor('Ana', '3 in-person trainings, 1 virtual, 2 fairs, 1 Hub course, Club Express Spring')
     const count = (a: string, format?: string) => rows.filter((r) => r.activity === a && (!format || r.format === format)).length
     expect([count('training', 'in person'), count('training', 'virtual'), count('fair'), count('hub'), count('club')]).toEqual([3, 1, 2, 1, 1])
-    expect(stampsFor('Ana', '1 in person, spring, quota').map((r) => [r.activity, r.date])).toEqual([
-      ['training', '2026-07-28'],
-      ['club', '2027-06-17'],
-      ['quota', '2027-06-17'],
+    expect(stampsFor('Ana', '1 in person, fall, quota').map((r) => [r.activity, r.date])).toEqual([
+      ['training', '2027-01-13'],
+      ['club', '2027-10-14'],
+      ['quota', '2027-10-14'],
     ])
   })
   it('throw on anything they don’t know, so a typo can’t pass a test', () => {
@@ -58,17 +58,17 @@ describe('model', () => {
   })
 
   it('names a stamp by its activity, day and event, so a room full of reps shares one', () => {
-    const ana = stampFrom(stampRow('Ana', 'training', '2027-06-17', { event: 'Pioneer solutions workshop' }))
-    const ben = stampFrom(stampRow('Ben', 'training', '2027-06-17', { event: 'Pioneer solutions workshop' }))
-    expect(ana.id).toBe('training-2027-06-17-pioneer-solutions-workshop')
+    const ana = stampFrom(stampRow('Ana', 'training', '2027-10-14', { event: 'Pioneer solutions workshop' }))
+    const ben = stampFrom(stampRow('Ben', 'training', '2027-10-14', { event: 'Pioneer solutions workshop' }))
+    expect(ana.id).toBe('training-2027-10-14-pioneer-solutions-workshop')
     expect(ben.id).toBe(ana.id)
-    expect(stampFrom(stampRow('Ana', 'club', '2026-10-14')).id).toBe('club-2026-10-14-club-express-fall')
+    expect(stampFrom(stampRow('Ana', 'club', '2027-06-17')).id).toBe('club-2027-06-17-club-express-spring')
   })
 
   it('sorts reps by name and stamps by date', () => {
-    const model = modelOf({ Zed: '2 fairs', Ana: '1 hub, fall' })
+    const model = modelOf({ Zed: '2 fairs', Ana: '1 hub, spring' })
     expect(model.reps.map((r) => r.name)).toEqual(['Ana', 'Zed'])
-    expect(model.stamps.map((s) => s.date)).toEqual(['2026-07-15', '2026-09-10', '2026-10-14', '2026-12-03'])
+    expect(model.stamps.map((s) => s.date)).toEqual(['2027-01-06', '2027-02-18', '2027-04-15', '2027-06-17'])
     expect(stampsOf(model, repOf(model, 'Zed')).map((s) => s.activity)).toEqual(['fair', 'fair'])
   })
 
@@ -86,20 +86,20 @@ describe('model', () => {
 
   it('adds stamps on Record without stamping anyone twice', () => {
     const model = modelOf({ Ana: '1 fair', Ben: '' })
-    const summer = (name: string) => stampRow(name, 'fair', '2027-06-17', { event: 'Summer Supplier Fair' })
-    const next = withStamps(model, [summer('Ana'), summer('Ben')])
+    const fallFair = (name: string) => stampRow(name, 'fair', '2027-10-14', { event: 'Fall Supplier Fair' })
+    const next = withStamps(model, [fallFair('Ana'), fallFair('Ben')])
     expect(repStats(next, repOf(next, 'Ana'), TODAY).progress.fair.counted).toBe(2)
     expect(repStats(next, repOf(next, 'Ben'), TODAY).progress.fair.counted).toBe(1)
     // The same stamp again changes nothing, and hands back the same model.
-    expect(withStamps(next, [summer('Ana')])).toBe(next)
+    expect(withStamps(next, [fallFair('Ana')])).toBe(next)
     // The original model is untouched.
     expect(repStats(model, repOf(model, 'Ana'), TODAY).progress.fair.counted).toBe(1)
   })
 
   it('keeps stamps in date order after Record', () => {
     const model = buildModel(sheet({ Ana: '2 fairs' }))
-    const next = withStamps(model, [stampRow('Ana', 'hub', '2026-10-01')])
-    expect(next.stamps.map((s) => s.date)).toEqual(['2026-09-10', '2026-10-01', '2026-12-03'])
+    const next = withStamps(model, [stampRow('Ana', 'hub', '2027-03-01')])
+    expect(next.stamps.map((s) => s.date)).toEqual(['2027-02-18', '2027-03-01', '2027-04-15'])
   })
 })
 
@@ -134,8 +134,8 @@ describe('stampLook', () => {
 
 describe('format', () => {
   it('formats dates without time zone drift', () => {
-    expect(shortDate('2027-06-17')).toBe('Thu, Jun 17')
-    expect(longDate('2027-06-30')).toBe('June 30, 2027')
+    expect(shortDate('2027-10-14')).toBe('Thu, Oct 14')
+    expect(longDate('2027-12-31')).toBe('December 31, 2027')
     expect(stampDate('2027-01-05')).toBe('05 JAN 2027')
   })
   it('does ordinals', () => {

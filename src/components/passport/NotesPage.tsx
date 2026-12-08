@@ -3,14 +3,10 @@
 // page, so the first spread catches the light on both sides.
 
 import { ACTIVITIES, ACTIVITY_NAMES, CLUB_EXPRESS, MINIMUMS, PROGRAM_YEAR, type Activity } from '../../config'
-import { resultsDay } from '../../lib/messages'
 import { GoldSeal } from './GoldSeal'
 import { Laminate } from './Laminate'
 import { Page } from './Page'
 import './NotesPage.css'
-
-// "June 30", when the year-end results come in.
-const RESULTS_DAY = resultsDay().replace(' ', '\u00a0')
 
 // What each minimum asks for, in a word or two, straight from config.
 function minimum(activity: Activity): string {
@@ -48,9 +44,12 @@ export function NotesPage() {
           ))}
         </dl>
         <ul className="notes__rules">
-          <li>Every supplier training earns a stamp. Only in-person ones count toward the {MINIMUMS.training}.</li>
+          <li>
+            Every supplier training (excluding InfoXpress) earns a stamp. {MINIMUMS.training} stamps are required for passport
+            qualification.
+          </li>
           <li>Extras are counted under the stamps.</li>
-          <li>Quota and the supplier growth target each get a gold seal. Results land {RESULTS_DAY}.</li>
+          <li>Quota and supplier growth target met will each get a gold seal. Seals will be distributed in July and December.</li>
         </ul>
 
         {/* The swatches are pictures, so they're hidden from screen readers

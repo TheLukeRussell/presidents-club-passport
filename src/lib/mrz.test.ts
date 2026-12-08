@@ -43,16 +43,16 @@ describe('mrzLines', () => {
     const two = mrzLines(base)[1]
     expect(two.startsWith('HKOWALSKI')).toBe(true)
     expect(two.slice(10, 13)).toBe('COM')
-    expect(two.slice(13, 19)).toBe('260701')
-    expect(two.slice(21, 27)).toBe('270630')
+    expect(two.slice(13, 19)).toBe('270101')
+    expect(two.slice(21, 27)).toBe('271231')
     expect(two).toContain('M0S06Q0K053')
   })
 
   it('carries each check digit in its place', () => {
     const two = mrzLines(base)[1]
     expect(two[9]).toBe(checkDigit(two.slice(0, 9)))
-    expect(two[19]).toBe(checkDigit('260701'))
-    expect(two[27]).toBe(checkDigit('270630'))
+    expect(two[19]).toBe(checkDigit('270101'))
+    expect(two[27]).toBe(checkDigit('271231'))
     expect(two[42]).toBe(checkDigit(two.slice(28, 42)))
     expect(two[43]).toBe(checkDigit(two.slice(0, 10) + two.slice(13, 20) + two.slice(21, 43)))
   })

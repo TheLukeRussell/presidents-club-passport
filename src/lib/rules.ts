@@ -84,7 +84,7 @@ export function countingStamps(activity: Activity, stamps: Stamp[]): Stamp[] {
 
 // The supplier growth target isn't stamped: it's a result that comes in met
 // or not met once the year closes. Not met is final, so it's out of reach.
-// One that hasn't come in is pending until June 30 and, like a quota that
+// One that hasn't come in is pending until December 31 and, like a quota that
 // hasn't been hit, out of reach after that: the program's rule is that the
 // results are due by then. A later import puts it right (RepStats keeps
 // growthResult, so the messages can tell "came in not met" from "never came").

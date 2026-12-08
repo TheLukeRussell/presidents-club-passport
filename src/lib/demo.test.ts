@@ -2,7 +2,7 @@
 // the same stamp, and which rep the demo opens as.
 
 import { describe, expect, it } from 'vitest'
-import { DEMO_TODAY, FISCAL_YEAR, HUB_COURSES } from '../config'
+import { DEMO_TODAY, HUB_COURSES, PROGRAM_YEAR, QUOTA_DATE } from '../config'
 import demoGrowthFile from '../data/demo-growth-targets.json'
 import { demoGrowth, demoStamp, demoStamps, GROUP_EVENTS, pickAttendees, pickDefaultRep } from './demo'
 import { buildModel, growthOf, withGrowth, withStamps } from './model'
@@ -11,7 +11,7 @@ import { emailOf, modelOf, repOf, stampRow, TODAY } from './test-helpers'
 const ALL_HUB = `${HUB_COURSES.length} hub`
 
 describe('demoStamp', () => {
-  const model = modelOf({ Ana: '3 in person, 1 fair, 1 hub, fall' })
+  const model = modelOf({ Ana: '3 in person, 1 fair, 1 hub, spring' })
   const ana = repOf(model, 'Ana')
 
   it('stamps today’s training, fair and Club Express', () => {
@@ -27,7 +27,7 @@ describe('demoStamp', () => {
     expect(demoStamp(model, ana, 'fair', TODAY)).toEqual({
       ...base,
       activity: 'fair',
-      event: 'Summer Supplier Fair',
+      event: 'Fall Supplier Fair',
       supplier: '',
       format: 'in person',
       location: 'Greenville',
@@ -35,7 +35,7 @@ describe('demoStamp', () => {
     expect(demoStamp(model, ana, 'club', TODAY)).toEqual({
       ...base,
       activity: 'club',
-      event: 'Club Express Spring',
+      event: 'Club Express Fall',
       supplier: '',
       format: 'in person',
       location: 'Greenville',
@@ -46,7 +46,7 @@ describe('demoStamp', () => {
     expect(demoStamp(model, ana, 'quota', TODAY)).toEqual({
       rep_email: 'ana@example.com',
       activity: 'quota',
-      event: `${FISCAL_YEAR} sales growth quota`,
+      event: `${PROGRAM_YEAR} sales growth quota`,
       supplier: '',
       date: DEMO_TODAY,
       format: '',
@@ -55,7 +55,7 @@ describe('demoStamp', () => {
     const sealed = withStamps(model, [demoStamp(model, ana, 'quota', TODAY)!])
     expect(demoStamp(sealed, ana, 'quota', TODAY)).toBeNull()
     // A seal from the sheet counts too, whatever its date.
-    const fromSheet = modelOf({ Ana: '' }, [stampRow('Ana', 'quota', '2027-06-30')])
+    const fromSheet = modelOf({ Ana: '' }, [stampRow('Ana', 'quota', QUOTA_DATE)])
     expect(demoStamp(fromSheet, repOf(fromSheet, 'Ana'), 'quota', TODAY)).toBeNull()
   })
 
@@ -85,7 +85,7 @@ describe('demoStamp', () => {
 
 describe('pickAttendees', () => {
   const cast = Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`Rep ${String(i).padStart(2, '0')}`, '1 fair']))
-  const model = modelOf({ ...cast, Ana: '1 fair', Newbie: { start: '2027-07-01' } })
+  const model = modelOf({ ...cast, Ana: '1 fair', Newbie: { start: '2028-01-01' } })
   const ana = repOf(model, 'Ana')
 
   it('stamps only the rep for a Hub course or the quota', () => {
@@ -105,7 +105,7 @@ describe('pickAttendees', () => {
   })
 
   it('skips anyone who already has the stamp', () => {
-    const repeat = withStamps(model, [stampRow('Rep 00', 'fair', DEMO_TODAY, { event: 'Summer Supplier Fair', location: 'Greenville' })])
+    const repeat = withStamps(model, [stampRow('Rep 00', 'fair', DEMO_TODAY, { event: 'Fall Supplier Fair', location: 'Greenville' })])
     expect(pickAttendees(repeat, 'fair', ana, 1, 1, TODAY)).not.toContain(emailOf('Rep 00'))
   })
 
@@ -126,20 +126,20 @@ describe('pickAttendees', () => {
 
 describe('demoStamps', () => {
   it('stamps each email it knows, once', () => {
-    const model = modelOf({ Ana: '', Ben: '' }, [stampRow('Ben', 'fair', DEMO_TODAY, { event: 'Summer Supplier Fair' })])
+    const model = modelOf({ Ana: '', Ben: '' }, [stampRow('Ben', 'fair', DEMO_TODAY, { event: 'Fall Supplier Fair' })])
     const rows = demoStamps(model, 'fair', [emailOf('Ana'), emailOf('Ben'), 'gone@example.com'], TODAY)
     expect(rows.map((r) => r.rep_email)).toEqual([emailOf('Ana')])
-    expect(rows[0]).toMatchObject({ activity: 'fair', event: 'Summer Supplier Fair', date: DEMO_TODAY })
+    expect(rows[0]).toMatchObject({ activity: 'fair', event: 'Fall Supplier Fair', date: DEMO_TODAY })
   })
 })
 
 describe('pickDefaultRep', () => {
   const model = modelOf({
-    Ana: '4 in person, 2 fairs, 2 hub, fall, spring',
-    Ben: '2 fairs, fall',
-    Cy: '1 fair, 1 virtual, fall',
-    Di: '1 hub, fall',
-    Ed: '1 virtual', // missed Club Express Fall
+    Ana: '4 in person, 2 fairs, 2 hub, spring, fall',
+    Ben: '2 fairs, spring',
+    Cy: '1 fair, 1 virtual, spring',
+    Di: '1 hub, spring',
+    Ed: '1 virtual', // missed Club Express Spring
   })
 
   it('opens as the pinned rep when they’re in the data', () => {
@@ -154,7 +154,7 @@ describe('pickDefaultRep', () => {
   })
 
   it('breaks a tie by name', () => {
-    const twins = modelOf({ Zoe: '1 fair, fall', Bo: '1 fair, fall' })
+    const twins = modelOf({ Zoe: '1 fair, spring', Bo: '1 fair, spring' })
     expect(pickDefaultRep(twins, TODAY)?.name).toBe('Bo')
   })
 
@@ -187,11 +187,11 @@ describe('withGrowth', () => {
     const ana = repOf(model, 'Ana')
     expect(growthOf(model, ana)).toBeNull()
     const after = withGrowth(model, [
-      { rep_email: emailOf('Ana'), met: false, date: '2027-06-17' },
-      { rep_email: emailOf('Ana'), met: true, date: '2027-06-17' },
+      { rep_email: emailOf('Ana'), met: false, date: DEMO_TODAY },
+      { rep_email: emailOf('Ana'), met: true, date: DEMO_TODAY },
     ])
     expect(growthOf(after, ana)).toBe(true)
-    expect(growthOf(after, ana, '2027-06-16')).toBeNull()
+    expect(growthOf(after, ana, '2027-10-13')).toBeNull()
     expect(growthOf(after, repOf(after, 'Ben'))).toBeNull()
     expect(withGrowth(model, [])).toBe(model)
   })

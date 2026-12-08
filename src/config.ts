@@ -4,7 +4,7 @@
 // The six things a rep does to qualify for President's Club. The order here
 // is the order they show up everywhere: the pages, the checklist, the board.
 // The last two aren't events: the sales growth quota and the supplier growth
-// target are results that come in once the fiscal year closes.
+// target are results, final once the year closes.
 export const ACTIVITIES = ['training', 'fair', 'hub', 'club', 'quota', 'growth'] as const
 export type Activity = (typeof ACTIVITIES)[number]
 
@@ -43,22 +43,32 @@ export type SlotActivity = keyof typeof SLOTS
 
 // Club Express is two set events and a rep has to make both, so the passport
 // needs to know when they are: miss one that's passed and it's out of reach.
+// Keep them in the order they happen: the rules list events in this order
+// and, when a stamp is named for one session but dated on the other's day,
+// match it in this order. `season` is how the rest of the code (and the
+// database's club_express_spring / club_express_fall kinds) picks one out.
+// TODO: the Fall 2027 date is a placeholder (the same day as Fall 2026) until
+// it's confirmed. It's also in the create_passport_tables migration.
 export const CLUB_EXPRESS = [
-  { title: 'Club Express Fall', date: '2026-10-14' },
-  { title: 'Club Express Spring', date: '2027-06-17' },
+  { title: 'Club Express Spring', date: '2027-06-17', season: 'spring' },
+  { title: 'Club Express Fall', date: '2027-10-14', season: 'fall' },
 ] as const
+export type ClubSeason = (typeof CLUB_EXPRESS)[number]['season']
+export const clubExpress = (season: ClubSeason) => CLUB_EXPRESS.find((e) => e.season === season)!
 
-// The program runs on the fiscal year, July to June. Quota and supplier
-// growth-target results are known once the year closes.
+// The program runs on the calendar year, January 1 to December 31, 2027.
+// Quota and supplier growth-target seals are handed out in July and
+// December; the results are final on December 31. The passport says "2027"
+// wherever it used to say FY27.
 export const PROGRAM_YEAR = 2027
-export const FISCAL_YEAR = 'FY27'
-export const ISSUE_DATE = '2026-07-01'
-export const EXPIRY_DATE = '2027-06-30'
+export const ISSUE_DATE = '2027-01-01'
+export const EXPIRY_DATE = '2027-12-31'
 export const QUOTA_DATE = EXPIRY_DATE
 
-// The demo pretends today is this date: Club Express Spring in Greenville,
-// with a supplier fair and an in-person training the same day.
-export const DEMO_TODAY = '2027-06-17'
+// The demo pretends today is this date: Club Express Fall in Greenville,
+// with a supplier fair and an in-person training the same day. Spring is
+// behind it, so the demo reps are three-quarters through the year.
+export const DEMO_TODAY = '2027-10-14'
 
 // The live passport (reading Supabase) uses the real date in this time
 // zone, where the program is run from. Supabase uses the same zone, so the
@@ -105,9 +115,9 @@ export const DEMO_REP = 'hannah-kowalski'
 // supplier growth-target result from src/data/demo-growth-targets.json.
 export const DEMO_EVENTS = {
   training: { event: 'Pioneer solutions workshop', supplier: 'Pioneer', format: 'in person', location: 'Greenville' },
-  fair: { event: 'Summer Supplier Fair', supplier: '', format: 'in person', location: 'Greenville' },
-  club: { event: 'Club Express Spring', supplier: '', format: 'in person', location: 'Greenville' },
-  quota: { event: `${FISCAL_YEAR} sales growth quota`, supplier: '', format: '', location: '' },
+  fair: { event: 'Fall Supplier Fair', supplier: '', format: 'in person', location: 'Greenville' },
+  club: { event: 'Club Express Fall', supplier: '', format: 'in person', location: 'Greenville' },
+  quota: { event: `${PROGRAM_YEAR} sales growth quota`, supplier: '', format: '', location: '' },
 } as const
 
 // The supplier-hosted courses on the Hub. The sample data and the demo pick
@@ -130,10 +140,10 @@ export const DEMO_SHARE = 0.65
 // Seeds for anything random. Same seed, same sample data, every time.
 export const DATA_SEED = 2027
 // DEMO_SEED picks who else shows up to today's events. With 96, Jordan,
-// Marcus and Priya make all three, and recording Club Express Spring takes
+// Marcus and Priya make all three, and recording Club Express Fall takes
 // "Activities done" from 0 to 18 of 60.
 export const DEMO_SEED = 96
 
 // Key for demo changes in localStorage. A saved recording keeps the emails of
 // who got stamped, so bump this when DEMO_SEED or the data changes.
-export const STORAGE_KEY = 'pcp-demo-v1'
+export const STORAGE_KEY = 'pcp-demo-v2'

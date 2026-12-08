@@ -5,22 +5,22 @@
 import { describe, expect, it } from 'vitest'
 import { DEMO_TODAY, HUB_COURSES, type Activity } from '../config'
 import type { StampRow } from '../data/types'
-import { countOf, endorsement, joinAnd, lineMessage, needPhrase, progressLabel, resultsDay, resultsWhen, statusWord, yearEnd } from './messages'
+import { countOf, endorsement, joinAnd, lineMessage, needPhrase, progressLabel, resultsDay, resultsFinal, resultsWhen, statusWord, yearEnd } from './messages'
 import { repStats, statusOf, type Context } from './rules'
 import { modelOf, repOf, stampRow, statsOf, TODAY, type Who } from './test-helpers'
 
 const NB = ' '
-const HANNAH = '3 in person, 1 fair, 1 hub, Club Express Fall'
-const DONE = '4 in person, 2 fairs, 2 hub, fall, spring'
+const HANNAH = '3 in person, 1 fair, 1 hub, Club Express Spring'
+const DONE = '4 in person, 2 fairs, 2 hub, spring, fall'
 const ALL = `${DONE}, quota, growth`
 
-// Four trainings, two fairs and two Hub courses, all before Club Express Fall.
+// Four trainings, two fairs and two Hub courses, all before Club Express Spring.
 const early = (name: string): StampRow[] => [
-  ...['2026-07-07', '2026-07-14', '2026-07-21', '2026-07-28'].map((date) => stampRow(name, 'training', date)),
-  stampRow(name, 'fair', '2026-08-04'),
-  stampRow(name, 'fair', '2026-08-11', { event: 'Another fair' }),
-  stampRow(name, 'hub', '2026-08-18'),
-  stampRow(name, 'hub', '2026-08-25', { event: HUB_COURSES[1].event }),
+  ...['2027-01-07', '2027-01-14', '2027-01-21', '2027-01-28'].map((date) => stampRow(name, 'training', date)),
+  stampRow(name, 'fair', '2027-02-04'),
+  stampRow(name, 'fair', '2027-02-11', { event: 'Another fair' }),
+  stampRow(name, 'hub', '2027-02-18'),
+  stampRow(name, 'hub', '2027-02-25', { event: HUB_COURSES[1].event }),
 ]
 
 // Records one more stamp on top of a story, the way the demo does, and hands
@@ -40,14 +40,20 @@ describe('joinAnd', () => {
 })
 
 describe('resultsWhen', () => {
-  it('says which year-end results are still to land, and when, without the year', () => {
-    expect(resultsDay()).toBe('June 30')
-    expect(resultsWhen(statsOf(''))).toBe('Quota and supplier growth results land June 30')
-    expect(resultsWhen(statsOf('quota'))).toBe('Supplier growth results land June 30')
-    expect(resultsWhen(statsOf('growth'))).toBe('Quota results land June 30')
+  it('says which year-end results are still to come, and when they’re final', () => {
+    // The day alone and the status sentence leave off the year (the whole
+    // passport is 2027); the checklist's sentence has it.
+    expect(resultsDay()).toBe('December 31')
+    expect(resultsFinal()).toBe('December 31, 2027')
+    expect(resultsWhen(statsOf(''))).toBe('Quota and supplier growth results final December 31')
+    expect(resultsWhen(statsOf('quota'))).toBe('Supplier growth results final December 31')
+    expect(resultsWhen(statsOf('growth'))).toBe('Quota results final December 31')
     expect(resultsWhen(statsOf('quota, growth'))).toBe('')
-    // A growth target that came in not met isn't still to land.
-    expect(resultsWhen(statsOf('growth not met'))).toBe('Quota results land June 30')
+    // A growth target that came in not met isn't still to come.
+    expect(resultsWhen(statsOf('growth not met'))).toBe('Quota results final December 31')
+    // The checklist asks for the year too, in the program's own words.
+    expect(resultsWhen(statsOf(''), true)).toBe('Quota and supplier growth results final December 31, 2027')
+    expect(resultsWhen(statsOf('quota'), true)).toBe('Supplier growth results final December 31, 2027')
   })
 })
 
@@ -67,18 +73,18 @@ describe('needPhrase', () => {
 
   // Counts only: the event still to come isn't named.
   it('counts Club Express events without naming them', () => {
-    expect(need('', 'club', { today: '2026-07-01' })).toBe('both Club Express events')
-    expect(need('fall', 'club')).toBe('1 more Club Express event')
-    expect(need('fall', 'club', { today: '2027-06-18' })).toBe('1 more Club Express event')
+    expect(need('', 'club', { today: '2027-01-01' })).toBe('both Club Express events')
+    expect(need('spring', 'club')).toBe('1 more Club Express event')
+    expect(need('spring', 'club', { today: '2027-10-15' })).toBe('1 more Club Express event')
   })
 
-  // Fall twice is still one event, and Fall typed with the wrong day still
-  // counts by its name.
+  // Spring twice is still one event, and Spring typed with the wrong day
+  // still counts by its name.
   it('matches Club Express events the way the rules do', () => {
-    const fallTwice = statsOf('fall', TODAY, (name) => [stampRow(name, 'club', '2026-10-15', { event: 'Club Express Fall' })])
-    expect(needPhrase(fallTwice.progress.club)).toBe('1 more Club Express event')
-    const fallDay = { today: '2026-10-14' }
-    const dayEarly = statsOf('', fallDay, (name) => [stampRow(name, 'club', '2026-10-13', { event: 'club express fall' })])
+    const springTwice = statsOf('spring', TODAY, (name) => [stampRow(name, 'club', '2027-06-18', { event: 'Club Express Spring' })])
+    expect(needPhrase(springTwice.progress.club)).toBe('1 more Club Express event')
+    const springDay = { today: '2027-06-17' }
+    const dayEarly = statsOf('', springDay, (name) => [stampRow(name, 'club', '2027-06-16', { event: 'club express spring' })])
     expect(needPhrase(dayEarly.progress.club)).toBe('1 more Club Express event')
   })
 })
@@ -100,13 +106,13 @@ describe('progressLabel and countOf', () => {
   it('reads the rest as plain counts and the two results as words', () => {
     expect(label('1 fair', 'fair')).toBe('1 of 2')
     expect(label('', 'hub')).toBe('0 of 2')
-    expect(label('fall', 'club')).toBe('1 of 2')
+    expect(label('spring', 'club')).toBe('1 of 2')
     expect(label('', 'quota')).toBe('Not yet')
     expect(label('quota', 'quota')).toBe('Achieved')
     expect(label('', 'growth')).toBe('Not yet')
     expect(label('growth', 'growth')).toBe('Met')
     expect(label('growth not met', 'growth')).toBe('Not met')
-    expect(label('', 'growth', { today: '2027-07-01' })).toBe('Not met')
+    expect(label('', 'growth', { today: '2028-01-01' })).toBe('Not met')
   })
 })
 
@@ -122,46 +128,46 @@ describe('statusWord', () => {
     expect(word(`${DONE}, growth not met`)).toBe('Out of reach')
     expect(word('4 in person, 2 fairs, 2 hub')).toBe('Out of reach')
     expect(word(HANNAH)).toBe('6 to go')
-    expect(word('4 in person, 2 fairs, fall')).toBe('4 to go')
+    expect(word('4 in person, 2 fairs, spring')).toBe('4 to go')
   })
 })
 
 describe('lineMessage', () => {
   const message = (story: string | Who, ctx: Context = TODAY, extra?: (name: string) => StampRow[]) => lineMessage(statsOf(story, ctx, extra), ctx)
 
-  it('lists everything still to do, then when the year-end results land', () => {
+  it('lists everything still to do, then when the year-end results are final', () => {
     expect(message(HANNAH)).toEqual({
       head: 'Six to go',
-      sub: '1 more in-person training, 1 more fair, 1 more Hub course and 1 more Club Express event. Quota and supplier growth results land June 30.',
+      sub: '1 more in-person training, 1 more fair, 1 more Hub course and 1 more Club Express event. Quota and supplier growth results final December 31.',
     })
-    expect(message('', { today: '2026-07-01' })).toEqual({
+    expect(message('', { today: '2027-01-01' })).toEqual({
       head: 'Six to go',
-      sub: '4 more in-person trainings, 2 more fairs, 2 more Hub courses and both Club Express events. Quota and supplier growth results land June 30.',
+      sub: '4 more in-person trainings, 2 more fairs, 2 more Hub courses and both Club Express events. Quota and supplier growth results final December 31.',
     })
   })
 
   it('spells out how many are left and starts with a capital', () => {
-    expect(message('4 in person, 2 fairs, 2 hub, fall')).toEqual({
+    expect(message('4 in person, 2 fairs, 2 hub, spring')).toEqual({
       head: 'Three to go',
-      sub: '1 more Club Express event. Quota and supplier growth results land June 30.',
+      sub: '1 more Club Express event. Quota and supplier growth results final December 31.',
     })
-    expect(message('', { today: '2026-09-01' }, early)).toEqual({
+    expect(message('', { today: '2027-03-01' }, early)).toEqual({
       head: 'Three to go',
-      sub: 'Both Club Express events. Quota and supplier growth results land June 30.',
+      sub: 'Both Club Express events. Quota and supplier growth results final December 31.',
     })
   })
 
   it('names only the results still to come once one is in', () => {
-    expect(message('4 in person, 2 fairs, fall, quota')).toEqual({
+    expect(message('4 in person, 2 fairs, spring, quota')).toEqual({
       head: 'Three to go',
-      sub: '2 more Hub courses and 1 more Club Express event. Supplier growth results land June 30.',
+      sub: '2 more Hub courses and 1 more Club Express event. Supplier growth results final December 31.',
     })
-    expect(message('4 in person, 2 fairs, fall, quota, growth')).toEqual({ head: 'Two to go', sub: '2 more Hub courses and 1 more Club Express event.' })
+    expect(message('4 in person, 2 fairs, spring, quota, growth')).toEqual({ head: 'Two to go', sub: '2 more Hub courses and 1 more Club Express event.' })
   })
 
   it('says all four are done when only year-end results are left', () => {
-    expect(message(DONE)).toEqual({ head: 'All four activities done', sub: 'Quota and supplier growth results land June 30.' })
-    expect(message(`${DONE}, growth`)).toEqual({ head: 'All four activities done', sub: 'Quota results land June 30.' })
+    expect(message(DONE)).toEqual({ head: 'All four activities done', sub: 'Quota and supplier growth results final December 31.' })
+    expect(message(`${DONE}, growth`)).toEqual({ head: 'All four activities done', sub: 'Quota results final December 31.' })
   })
 
   it('says qualified once all six are met', () => {
@@ -173,11 +179,11 @@ describe('lineMessage', () => {
       head: 'Out of reach this year',
       sub: 'Club Express takes both events, and one has passed.',
     })
-    expect(message('', { today: '2027-06-18' })).toEqual({
+    expect(message('', { today: '2027-10-15' })).toEqual({
       head: 'Out of reach this year',
       sub: 'Club Express takes both events, and both have passed.',
     })
-    expect(message({ start: '2027-06-01' }).sub).toBe('Club Express takes both events, and one has passed.')
+    expect(message({ start: '2027-09-01' }).sub).toBe('Club Express takes both events, and one has passed.')
   })
 
   it('says so when the growth target came in not met', () => {
@@ -185,15 +191,15 @@ describe('lineMessage', () => {
       head: 'Out of reach this year',
       sub: 'The supplier growth target came in not met.',
     })
-    // Still the reason after June 30: the line mustn't change for the same result.
-    expect(message(`${DONE}, quota, growth not met`, { today: '2027-07-01' })).toEqual({
+    // Still the reason after December 31: the line mustn't change for the same result.
+    expect(message(`${DONE}, quota, growth not met`, { today: '2028-01-01' })).toEqual({
       head: 'Out of reach this year',
       sub: 'The supplier growth target came in not met.',
     })
   })
 
   it('says the year closed when the results never came', () => {
-    expect(message(DONE, { today: '2027-07-01' })).toEqual({
+    expect(message(DONE, { today: '2028-01-01' })).toEqual({
       head: 'Out of reach this year',
       sub: 'The year closed before every minimum was met.',
     })
@@ -204,20 +210,20 @@ describe('yearEnd', () => {
   const cell = (story: string, ctx: Context = TODAY) => yearEnd(statsOf(story, ctx))
 
   it('says when the results are due until one comes in', () => {
-    expect(cell('')).toEqual({ head: 'Results due', sub: `June${NB}30`, seal: null })
+    expect(cell('')).toEqual({ head: 'Results due', sub: `December${NB}31`, seal: null })
   })
 
   it('shows the seal and what’s still due once one is in', () => {
-    expect(cell('quota')).toEqual({ head: 'Quota hit', sub: `Growth due June${NB}30`, seal: 'quota' })
-    expect(cell('growth')).toEqual({ head: 'Growth met', sub: `Quota due June${NB}30`, seal: 'growth' })
+    expect(cell('quota')).toEqual({ head: 'Quota hit', sub: `Growth due December${NB}31`, seal: 'quota' })
+    expect(cell('growth')).toEqual({ head: 'Growth met', sub: `Quota due December${NB}31`, seal: 'growth' })
     expect(cell('quota, growth')).toEqual({ head: 'Both met', sub: 'Quota and growth', seal: 'quota' })
   })
 
   it('says what wasn’t met', () => {
-    expect(cell('growth not met')).toEqual({ head: 'Growth not met', sub: `Quota due June${NB}30`, seal: null })
+    expect(cell('growth not met')).toEqual({ head: 'Growth not met', sub: `Quota due December${NB}31`, seal: null })
     expect(cell('quota, growth not met')).toEqual({ head: 'Quota hit', sub: 'Growth not met', seal: 'quota' })
-    expect(cell('', { today: '2027-07-01' })).toEqual({ head: 'Not met', sub: 'Quota and growth', seal: null })
-    expect(cell('growth', { today: '2027-07-01' })).toEqual({ head: 'Growth met', sub: 'Quota not hit', seal: 'growth' })
+    expect(cell('', { today: '2028-01-01' })).toEqual({ head: 'Not met', sub: 'Quota and growth', seal: null })
+    expect(cell('growth', { today: '2028-01-01' })).toEqual({ head: 'Growth met', sub: 'Quota not hit', seal: 'growth' })
   })
 })
 
@@ -234,9 +240,9 @@ describe('endorsement', () => {
   })
 
   it('names each page’s count its own way', () => {
-    const fair = recordOn('1 fair', (name) => stampRow(name, 'fair', DEMO_TODAY, { event: 'Summer Supplier Fair' }))
+    const fair = recordOn('1 fair', (name) => stampRow(name, 'fair', DEMO_TODAY, { event: 'Fall Supplier Fair' }))
     expect(endorsement('fair', fair)).toBe(`Stamped. Fairs 2${NB}of${NB}2, done. 1 of 6 met.`)
-    const club = recordOn('4 in person, 2 fairs, 2 hub, fall', (name) => stampRow(name, 'club', DEMO_TODAY))
+    const club = recordOn('4 in person, 2 fairs, 2 hub, spring', (name) => stampRow(name, 'club', DEMO_TODAY))
     expect(endorsement('club', club)).toBe(`Stamped. Club Express 2${NB}of${NB}2, done. All four activities done.`)
   })
 
@@ -251,7 +257,7 @@ describe('endorsement', () => {
 describe('the wording', () => {
   it('uses curly apostrophes and no dashes or straight quotes anywhere', () => {
     const stories = ['', HANNAH, DONE, ALL, '4 in person, 2 fairs, 2 hub', '6 in person, 4 fairs, quota', `${DONE}, growth not met`]
-    const days: Context[] = [{ today: '2026-07-01' }, TODAY, { today: '2027-06-18' }, { today: '2027-07-01' }]
+    const days: Context[] = [{ today: '2027-01-01' }, TODAY, { today: '2027-10-15' }, { today: '2028-01-01' }]
     const words: string[] = []
     for (const story of stories) {
       for (const ctx of days) {

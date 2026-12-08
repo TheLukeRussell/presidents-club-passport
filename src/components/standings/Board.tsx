@@ -10,7 +10,7 @@ import { ACTIVITIES, ACTIVITY_NAMES, QUOTA_DATE, isResult, type Activity } from 
 import { boardPieces, openFrom, type Piece, type Span } from '../../lib/board'
 import { DATA_PAGE } from '../../lib/book'
 import { longDate, plural } from '../../lib/format'
-import { progressLabel, resultsDay, statusWord } from '../../lib/messages'
+import { progressLabel, resultsFinal, statusWord } from '../../lib/messages'
 import { dayBefore, lineIndex, type Change, type StandingRow } from '../../lib/ranking'
 import { lastStampDay } from '../../lib/rules'
 import { useApp, type SlideFrom } from '../../state/AppState'
@@ -439,7 +439,7 @@ export function Board({ rows, viewAsId, team, query, full, opened, onOpen, onCle
           </svg>
           <span>
             Nobody{team ? ` on ${team}` : ''} has met all six yet.
-            {ctx && ctx.today <= QUOTA_DATE ? ` Year-end results land ${resultsDay()}.` : ''}
+            {ctx && ctx.today <= QUOTA_DATE ? ` Year-end results final ${resultsFinal()}.` : ''}
           </span>
         </span>
       </td>

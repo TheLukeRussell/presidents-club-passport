@@ -6,7 +6,10 @@
 import { cleanData } from '../lib/sheet'
 import type { PassportData } from './types'
 
-const DATA_PATH = 'data/passport.json'
+// The 2027 calendar-year sample (scripts/generate-data.ts). The July 2026 to
+// June 2027 sample it replaced, data/passport.json, is still in the repo,
+// unchanged, and nothing reads it now.
+const DATA_PATH = 'data/passport-2027.json'
 // `npm run import` writes a real export here. It's gitignored, and only the
 // dev server will read it (add ?data=local before the #), so real names can
 // be checked locally without ever going near the public site.

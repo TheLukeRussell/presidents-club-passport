@@ -11,7 +11,7 @@
 // .cover__mark: useTilt.ts lights every .cover__mark that's showing.
 
 import type { CSSProperties } from 'react'
-import { FISCAL_YEAR } from '../../config'
+import { PROGRAM_YEAR } from '../../config'
 import './Cover.css'
 import './GoldSeal.css'
 
@@ -19,9 +19,9 @@ const SCALLOPS = 36
 const JOIN = 90 // where two scallops meet, in a 200 wide box centred on 0
 // Each seal's lettering: one line over the top, one along the bottom.
 const TOP = 'PRESIDENT’S CLUB'
-const QUOTA_BOTTOM = `QUOTA ACHIEVED · ${FISCAL_YEAR}`
-const GROWTH_BOTTOM = `GROWTH TARGET MET · ${FISCAL_YEAR}`
-const CLUB_BOTTOM = `QUALIFIED · ${FISCAL_YEAR}`
+const QUOTA_BOTTOM = `QUOTA ACHIEVED · ${PROGRAM_YEAR}`
+const GROWTH_BOTTOM = `GROWTH TARGET MET · ${PROGRAM_YEAR}`
+const CLUB_BOTTOM = `QUALIFIED · ${PROGRAM_YEAR}`
 const RAYS = 40 // points on the President's Club seal's sunburst edge
 
 const pt = (r: number, a: number) => `${(r * Math.cos(a)).toFixed(2)} ${(r * Math.sin(a)).toFixed(2)}`

@@ -1,6 +1,6 @@
 // The passport cover, laid out like a real one: the issuer across the top,
 // the year where the crest would be, PASSPORT under it, then whose it is.
-// Kept to those few lines on purpose; the team and the fiscal year live
+// Kept to those few lines on purpose; the team and the program year live
 // inside, on the data page.
 // Gold foil on navy leather. Once all six minimums are met, the President's
 // Club seal is pressed in under the year: the passport is complete. Until

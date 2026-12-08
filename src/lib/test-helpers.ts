@@ -1,9 +1,11 @@
 // Builds small fake sheets for the tests, so each one reads like a story:
-// sheet({ Ana: '3 in person, 1 virtual, 2 fairs, 1 hub, Club Express Fall' }).
+// sheet({ Ana: '3 in person, 1 virtual, 2 fairs, 1 hub, Club Express Spring' }).
+// The program year is January to December 2027. Club Express Spring (June
+// 17) has passed by the demo's today, and Club Express Fall is today.
 // "quota" seals the quota; "growth" and "growth not met" bring in a supplier
 // growth-target result.
 
-import { ACTIVITIES, CLUB_EXPRESS, DEMO_TODAY, FISCAL_YEAR, HUB_COURSES, SUPPLIERS, type Activity } from '../config'
+import { ACTIVITIES, CLUB_EXPRESS, clubExpress, DEMO_TODAY, HUB_COURSES, PROGRAM_YEAR, SUPPLIERS, type Activity } from '../config'
 import type { GrowthRow, PassportData, RepRow, StampRow } from '../data/types'
 import { buildModel, findRep, repIdFromEmail, type Model, type Rep } from './model'
 import type { StandingRow } from './ranking'
@@ -17,11 +19,12 @@ export const idOf = (name: string) => repIdFromEmail(emailOf(name))
 // The days things happened, all before the demo's today. A rep's nth
 // in-person training is on IN_PERSON_DAYS[n], so reps with the same story
 // were at the same events, the way a real room works.
-export const IN_PERSON_DAYS = ['2026-07-28', '2026-08-26', '2026-09-23', '2026-10-21', '2026-12-02', '2027-01-20', '2027-03-17', '2027-04-21']
-export const VIRTUAL_DAYS = ['2026-08-12', '2026-10-07', '2026-12-09', '2027-02-10', '2027-04-14', '2027-05-12']
-export const FAIR_DAYS = ['2026-09-10', '2026-12-03', '2027-03-04', '2027-05-05']
-export const HUB_DAYS = ['2026-07-15', '2026-09-01', '2026-11-04', '2027-01-06', '2027-02-17', '2027-03-24', '2027-04-28', '2027-06-02']
-const [FALL, SPRING] = CLUB_EXPRESS
+export const IN_PERSON_DAYS = ['2027-01-13', '2027-02-10', '2027-03-03', '2027-03-31', '2027-04-28', '2027-05-26', '2027-07-14', '2027-08-04']
+export const VIRTUAL_DAYS = ['2027-01-27', '2027-03-17', '2027-05-05', '2027-06-09', '2027-08-25', '2027-09-22']
+export const FAIR_DAYS = ['2027-02-18', '2027-04-15', '2027-07-22', '2027-09-16']
+export const HUB_DAYS = ['2027-01-06', '2027-02-03', '2027-03-10', '2027-04-07', '2027-05-12', '2027-06-23', '2027-08-11', '2027-09-15']
+const SPRING = clubExpress('spring')
+const FALL = clubExpress('fall')
 
 export function repRow(name: string, team = 'POSB', start = ''): RepRow {
   return { rep_email: emailOf(name), rep_name: name, team, start_date: start }
@@ -35,7 +38,7 @@ export function stampRow(name: string, activity: Exclude<Activity, 'growth'>, da
     fair: { event: 'Supplier fair', supplier: '', format: 'in person', location: 'Atlanta' },
     hub: { event: HUB_COURSES[0].event, supplier: HUB_COURSES[0].supplier, format: '', location: '' },
     club: { event: CLUB_EXPRESS.find((e) => e.date === date)?.title ?? 'Club Express', supplier: '', format: 'in person', location: 'Greenville' },
-    quota: { event: `${FISCAL_YEAR} sales growth quota`, supplier: '', format: '', location: '' },
+    quota: { event: `${PROGRAM_YEAR} sales growth quota`, supplier: '', format: '', location: '' },
   }
   return { rep_email: emailOf(name), activity, date, ...base[activity], ...over }
 }
@@ -45,7 +48,7 @@ function take<T>(list: readonly T[], n: number, what: string): T[] {
   return list.slice(0, n)
 }
 
-// Turns "3 in person, 1 virtual, 2 fairs, 1 hub, Club Express Fall, quota"
+// Turns "3 in person, 1 virtual, 2 fairs, 1 hub, Club Express Spring, quota"
 // into stamp rows. Anything it doesn't know throws, so a typo can't quietly
 // pass a test. Quota lands on the demo's today, like the demo's seal.
 export function stampsFor(name: string, story: string): StampRow[] {

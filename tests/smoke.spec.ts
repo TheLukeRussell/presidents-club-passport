@@ -17,7 +17,7 @@ const shown = (page: Page) => page.locator('.book__slot')
 const sheet = (page: Page, name: string) => shown(page).getByRole('region', { name, exact: true })
 // The passport never names an event, a supplier, a place or a date.
 const MONTHS = /\b(January|February|March|April|May|June|July|August|September|October|November|December|JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)\b/
-const PLACES = /Greenville|Atlanta|Dallas|Zebra|Pioneer|Brady|workshop|Summer Supplier Fair|Club Express (Fall|Spring)/
+const PLACES = /Greenville|Atlanta|Dallas|Zebra|Pioneer|Brady|workshop|(Fall|Summer) Supplier Fair|Club Express (Fall|Spring)/
 // Where the rep stands, on the data page. Only the box that's showing: the
 // room kept for the qualified message is hidden from everyone.
 const standing = (page: Page) => sheet(page, 'Data page').getByRole('status')
@@ -144,7 +144,7 @@ test('the demo flow works end to end', async ({ page }, info) => {
   await page.getByRole('button', { name: 'Open passport' }).click()
   await expect(standing(page).locator('.data__line-head')).toHaveText('Six to go')
   await expect(standing(page).locator('.data__line-sub')).toHaveText(
-    '1 more in-person training, 1 more fair, 1 more Hub course and 1 more Club Express event. Quota and supplier growth results land June 30.',
+    '1 more in-person training, 1 more fair, 1 more Hub course and 1 more Club Express event. Quota and supplier growth results final December 31.',
   )
   await expect(shown(page).locator('.data__stat').filter({ hasText: 'Rank' })).toContainText('53rd of 60, tied')
   await expect(shown(page).locator('.data__stat').filter({ hasText: 'Minimums met' })).toContainText('0 of 6')
@@ -364,7 +364,7 @@ test('the demo flow works end to end', async ({ page }, info) => {
   // other teams on the full board, so he keeps his T here and on the podium.
   await expect(page.locator('[data-rep="liam-tremblay"] .board__rank')).toHaveText('Tied T9')
   await expect(page.locator('.podium__step--first .podium__rank')).toHaveText('Rank T9')
-  await expect(page.locator('.board__none')).toHaveText('Nobody on Federal has met all six yet. Year-end results land June 30.')
+  await expect(page.locator('.board__none')).toHaveText('Nobody on Federal has met all six yet. Year-end results final December 31, 2027.')
   await page.getByLabel('Search by name').fill('zzz')
   await expect(page.getByText('Nobody named “zzz” on Federal')).toBeVisible()
   await page.getByRole('button', { name: 'Clear search' }).click()
@@ -388,7 +388,7 @@ test('the demo flow works end to end', async ({ page }, info) => {
 
   // Recording from someone else's passport stamps that passport, not the
   // rep in the View as box, and Standings then highlights them. The new
-  // hire's training stamp lands, but she missed Club Express Fall, so
+  // hire's training stamp lands, but she missed Club Express Spring, so
   // she's still out of reach.
   await page.goto('./#/passport/clara-dubois?page=2')
   await expect(page.locator('#demo-panel')).toBeVisible()
@@ -424,7 +424,7 @@ test('the board stays short and every rep is a tap away', async ({ page }) => {
   await expect(page.locator('[data-rep="hannah-kowalski"]')).toContainText('You')
   await expect(rows).toHaveCount(17)
   await expect(gaps).toHaveText([/^40 more reps/, /^3 more reps/])
-  await expect(page.locator('.board__none')).toHaveText('Nobody has met all six yet. Year-end results land June 30.')
+  await expect(page.locator('.board__none')).toHaveText('Nobody has met all six yet. Year-end results final December 31, 2027.')
   expect(
     await page.locator('.board tbody > tr').evaluateAll((els) => els.slice(0, 3).map((el) => (el as HTMLElement).dataset.rep ?? el.className)),
   ).toEqual(['board__none', 'board__cut', 'jordan-hale'])
@@ -467,7 +467,7 @@ test('the board stays short and every rep is a tap away', async ({ page }) => {
   // first: it's still open once the search is cleared, typed or not.
   await page.getByRole('button', { name: 'Show all 40' }).click()
   await expect(rows).toHaveCount(57)
-  const data: PassportData = await page.evaluate(() => fetch('data/passport.json').then((r) => r.json()))
+  const data: PassportData = await page.evaluate(() => fetch('data/passport-2027.json').then((r) => r.json()))
   const matches = data.reps.filter((r) => r.rep_name.toLowerCase().includes('e')).length
   expect(matches).toBeGreaterThan(25)
   const search = page.getByLabel('Search by name')
@@ -603,7 +603,7 @@ test('the podium counts a tie it can’t fit and See all finds them', async ({ p
 // stamps under a first name paired with another sample surname), so ranks
 // run past 99 with big ties. Every page that loads data gets this instead.
 async function useSixHundred(page: Page) {
-  const sample: PassportData = JSON.parse(readFileSync('public/data/passport.json', 'utf8'))
+  const sample: PassportData = JSON.parse(readFileSync('public/data/passport-2027.json', 'utf8'))
   const byRep = new Map<string, StampRow[]>()
   for (const stamp of sample.stamps) byRep.set(stamp.rep_email, [...(byRep.get(stamp.rep_email) ?? []), stamp])
   const big: PassportData = { reps: [...sample.reps], stamps: [...sample.stamps] }
@@ -619,7 +619,7 @@ async function useSixHundred(page: Page) {
   expect(big.reps).toHaveLength(600)
   expect(new Set(big.reps.map((r) => r.rep_name)).size, 'every made-up name is new').toBe(600)
   expect(big.stamps).toHaveLength(sample.stamps.length * 10)
-  await page.route('**/data/passport.json', (route) => route.fulfill({ json: big }))
+  await page.route('**/data/passport-2027.json', (route) => route.fulfill({ json: big }))
 }
 
 // At 600 reps the demo still opens as Hannah, the board stays short with

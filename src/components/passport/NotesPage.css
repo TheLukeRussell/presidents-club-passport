@@ -95,3 +95,19 @@
    with, which high contrast mode would draw like a Still needed slot. */
 .notes__swatch--seal { border: 0; }
 .notes__swatch--seal .gold-seal { --seal-size: 48px; }
+
+/* On a phone the inside cover is the tallest page, and every page is as
+   tall as the tallest one, so it sets the height of the whole book. The
+   rules run to seven lines there, so the page tightens up a little to keep
+   the turn buttons clear of the foot of every page: a smaller gap between
+   its parts, tighter lines in the notes, less air in the table and a
+   slightly shorter key. (The query sees the page from inside, so the page's
+   own gap stays; the laminate's is what changes.) */
+@container page (max-width: 380px) {
+  .page--notes .laminated { gap: var(--space-sm); }
+  .notes__rules { line-height: 1.3; }
+  .notes__minimums div { padding: 1px 0; }
+  .notes__key { gap: var(--space-2xs); padding-top: var(--space-xs); }
+  .notes__swatch { min-height: 48px; }
+  .notes__swatch--seal .gold-seal { --seal-size: 44px; }
+}

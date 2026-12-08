@@ -2,7 +2,7 @@
 // stamp day, the President's Club line and the figures.
 
 import { describe, expect, it } from 'vitest'
-import { DEMO_TODAY } from '../config'
+import { DEMO_TODAY, ISSUE_DATE, QUOTA_DATE } from '../config'
 import { changeFor, compareScores, dayBefore, figuresFor, lineIndex, rankScores, standings } from './ranking'
 import { fakeRow, modelOf, stampRow, TODAY } from './test-helpers'
 
@@ -61,7 +61,7 @@ describe('standings', () => {
   it('gives every rep a number rank and their status', () => {
     expect(board.every((r) => Number.isInteger(r.rank))).toBe(true)
     expect(board.map((r) => r.status)).toEqual(['out-of-reach', 'out-of-reach', 'out-of-reach', 'out-of-reach', 'out-of-reach'])
-    const early = standings(model, { today: '2026-07-01' })
+    const early = standings(model, { today: ISSUE_DATE })
     expect(early.every((r) => r.status === 'to-go')).toBe(true)
   })
 
@@ -97,7 +97,7 @@ describe('change since the last stamp day', () => {
   // Hub course on today's date, which takes him past Ana.
   const cast = { Ana: '', Ben: '', Cy: '' }
   const march = [stampRow('Ana', 'fair', '2027-03-04'), stampRow('Ana', 'hub', '2027-03-05'), stampRow('Ben', 'fair', '2027-03-04')]
-  const today = [stampRow('Ben', 'fair', DEMO_TODAY, { event: 'Summer Supplier Fair' }), stampRow('Ben', 'hub', DEMO_TODAY)]
+  const today = [stampRow('Ben', 'fair', DEMO_TODAY, { event: 'Fall Supplier Fair' }), stampRow('Ben', 'hub', DEMO_TODAY)]
 
   it('compares the board with the day before the last stamp day', () => {
     const rows = standings(modelOf(cast, [...march, ...today]), TODAY)
@@ -120,7 +120,7 @@ describe('change since the last stamp day', () => {
   })
 
   it('ignores stamps dated after today', () => {
-    const later = [stampRow('Cy', 'fair', '2027-06-20'), stampRow('Cy', 'hub', '2027-06-21'), stampRow('Cy', 'quota', '2027-06-30')]
+    const later = [stampRow('Cy', 'fair', '2027-10-17'), stampRow('Cy', 'hub', '2027-10-18'), stampRow('Cy', 'quota', QUOTA_DATE)]
     const rows = standings(modelOf(cast, [...march, ...today, ...later]), TODAY)
     expect(rows.map((r) => [r.rep.name, r.stats.total, r.change.kind])).toEqual([
       ['Ben', 3, 'up'],

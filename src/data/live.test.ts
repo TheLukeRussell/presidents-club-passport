@@ -2,7 +2,7 @@
 // one stand-in stamp per count, with nothing about the event behind it.
 
 import { describe, expect, it } from 'vitest'
-import { CLUB_EXPRESS, QUOTA_DATE } from '../config'
+import { QUOTA_DATE, clubExpress } from '../config'
 import { buildModel, findRep, growthOf, repIdFromEmail } from '../lib/model'
 import { repStats } from '../lib/rules'
 import { countsToData, type CountsRow } from './live'
@@ -46,24 +46,25 @@ describe('countsToData', () => {
 
   it('matches Club Express stamps to Fall or Spring from the view’s Fall count', () => {
     const events = (over: Partial<CountsRow>) => countsToData([row(over)]).stamps.map((s) => s.event)
-    expect(events({ club_express: 1, club_express_fall: 1 })).toEqual([CLUB_EXPRESS[0].title])
-    expect(events({ club_express: 1, club_express_fall: 0 })).toEqual([CLUB_EXPRESS[1].title])
-    expect(events({ club_express: 2, club_express_fall: 1 })).toEqual(CLUB_EXPRESS.map((e) => e.title))
+    const [fall, spring] = [clubExpress('fall').title, clubExpress('spring').title]
+    expect(events({ club_express: 1, club_express_fall: 1 })).toEqual([fall])
+    expect(events({ club_express: 1, club_express_fall: 0 })).toEqual([spring])
+    expect(events({ club_express: 2, club_express_fall: 1 })).toEqual([fall, spring])
     // An extra past the two sessions stays unmatched, so it never counts.
-    expect(events({ club_express: 3, club_express_fall: 1 }).slice(0, 2)).toEqual(CLUB_EXPRESS.map((e) => e.title))
+    expect(events({ club_express: 3, club_express_fall: 1 }).slice(0, 2)).toEqual([fall, spring])
     expect(events({ club_express: 3, club_express_fall: 1 })[2]).not.toMatch(/Fall|Spring/)
   })
 
-  // On the Spring day a count of one could be either session, so the Fall
-  // count is what tells "still on track" from "missed Fall".
-  it('tells a Spring-only rep from a Fall one on the Spring day itself', () => {
-    const springDay = { today: CLUB_EXPRESS[1].date }
+  // On the Fall day a count of one could be either session, so the Fall
+  // count is what tells "still on track" from "missed Spring".
+  it('tells a Fall-only rep from a Spring one on the Fall day itself', () => {
+    const fallDay = { today: clubExpress('fall').date }
     const clubLine = (over: Partial<CountsRow>) => {
       const model = buildModel(countsToData([row({ in_person_training: 4, supplier_fair: 2, hub_training: 2, ...over })]))
-      return repStats(model, model.reps[0], springDay)
+      return repStats(model, model.reps[0], fallDay)
     }
-    expect(clubLine({ club_express: 1, club_express_fall: 1 }).outOfReach).not.toContain('club')
-    expect(clubLine({ club_express: 1, club_express_fall: 0 }).outOfReach).toContain('club')
+    expect(clubLine({ club_express: 1, club_express_fall: 0 }).outOfReach).not.toContain('club')
+    expect(clubLine({ club_express: 1, club_express_fall: 1 }).outOfReach).toContain('club')
   })
 
   it('counts the quota once, however many rows the view counted', () => {

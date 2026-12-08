@@ -1,20 +1,20 @@
 // Checks the sample file still tells the story the demo leans on. It reads
-// public/data/passport.json the way the app does, through cleanData and
+// public/data/passport-2027.json the way the app does, through cleanData and
 // buildModel. If someone tweaks the data script and breaks the story, this
 // goes red.
 
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { ACTIVITIES, CLUB_EXPRESS, DEMO_REP, DEMO_SEED, DEMO_SHARE, DEMO_TODAY, EXPIRY_DATE, HUB_COURSES, ISSUE_DATE, SLOTS, SUPPLIERS, TEAMS, type Activity } from '../config'
+import { ACTIVITIES, clubExpress, DEMO_REP, DEMO_SEED, DEMO_SHARE, DEMO_TODAY, EXPIRY_DATE, HUB_COURSES, ISSUE_DATE, SLOTS, SUPPLIERS, TEAMS, type Activity } from '../config'
 import { demoGrowth, demoStamps, pickAttendees, pickDefaultRep } from './demo'
 import { lineMessage } from './messages'
 import { buildModel, findRep, growthOf, stampsOf, withGrowth, withStamps, type Model, type Rep } from './model'
-import { changeFor, figuresFor, lineIndex, standings } from './ranking'
+import { changeFor, dayBefore, figuresFor, lineIndex, standings } from './ranking'
 import { repStats, type Context } from './rules'
 import { cleanData } from './sheet'
 
-const raw = JSON.parse(readFileSync(join(process.cwd(), 'public/data/passport.json'), 'utf8'))
+const raw = JSON.parse(readFileSync(join(process.cwd(), 'public/data/passport-2027.json'), 'utf8'))
 const cleaned = cleanData(raw.reps, raw.stamps)
 const model = buildModel(cleaned.data)
 const ctx: Context = { today: DEMO_TODAY }
@@ -66,7 +66,7 @@ describe('sample data', () => {
     expect(model.stamps.filter((s) => s.activity === 'hub').every((s) => courses.has(s.event))).toBe(true)
   })
 
-  it('has nothing stamped today or later, and every stamp inside the fiscal year', () => {
+  it('has nothing stamped today or later, and every stamp inside the program year', () => {
     expect(model.stamps.filter((s) => s.date >= DEMO_TODAY)).toEqual([])
     expect(model.stamps.every((s) => s.date >= ISSUE_DATE && s.date <= EXPIRY_DATE)).toBe(true)
   })
@@ -86,9 +86,9 @@ describe('sample data', () => {
     }
   })
 
-  it('has every training marked in person or virtual, and only Club Express Fall so far', () => {
+  it('has every training marked in person or virtual, and only Club Express Spring so far', () => {
     expect(model.stamps.filter((s) => s.activity === 'training').every((s) => s.format === 'in person' || s.format === 'virtual')).toBe(true)
-    expect(new Set(model.stamps.filter((s) => s.activity === 'club').map((s) => s.event))).toEqual(new Set([CLUB_EXPRESS[0].title]))
+    expect(new Set(model.stamps.filter((s) => s.activity === 'club').map((s) => s.event))).toEqual(new Set([clubExpress('spring').title]))
   })
 
   it('has nobody qualified and nobody with every activity done before any Record', () => {
@@ -109,7 +109,7 @@ describe('sample data', () => {
     expect(board[3].rank).toBe(4)
   })
 
-  it('has six reps out of reach, each for missing Club Express Fall', () => {
+  it('has six reps out of reach, each for missing Club Express Spring', () => {
     const out = board.filter((r) => r.status === 'out-of-reach')
     expect(out.map((r) => r.rep.name).sort()).toEqual(['Chloe Whitaker', 'Clara Dubois', 'Cole Ashby', 'Jonah Becker', 'Nadia Kerr', 'Yuki Tanaka'])
     for (const row of out) {
@@ -118,10 +118,10 @@ describe('sample data', () => {
     }
   })
 
-  it('has Clara Dubois as a June 1 new hire who started after Club Express Fall', () => {
+  it('has Clara Dubois as a September 1 new hire who started after Club Express Spring', () => {
     const clara = rowOf(board, 'Clara Dubois')
-    expect(clara.rep).toMatchObject({ team: 'Federal', start: '2027-06-01' })
-    expect(clara.rep.start > CLUB_EXPRESS[0].date).toBe(true)
+    expect(clara.rep).toMatchObject({ team: 'Federal', start: '2027-09-01' })
+    expect(clara.rep.start > clubExpress('spring').date).toBe(true)
     expect(clara.status).toBe('out-of-reach')
     expect(clara.rank).toBe(60)
   })
@@ -135,7 +135,7 @@ describe('Hannah, the demo rep', () => {
     expect(row.rep.team).toBe('Communications')
   })
 
-  it('has 0 of 6 met from six stamps: 3 in person, 1 fair, 1 Hub course and Club Express Fall', () => {
+  it('has 0 of 6 met from six stamps: 3 in person, 1 fair, 1 Hub course and Club Express Spring', () => {
     expect(row.stats).toMatchObject({ met: 0, total: 6, activitiesDone: false, qualified: false, outOfReach: [] })
     const count = (a: Activity) => row.stats.progress[a].stamps.length
     expect(ACTIVITIES.map((a) => [a, count(a)])).toEqual([
@@ -148,14 +148,14 @@ describe('Hannah, the demo rep', () => {
     ])
     expect(row.stats.progress.growth).toMatchObject({ met: false, reachable: true })
     expect(row.stats.progress.training.counted).toBe(3)
-    expect(row.stats.progress.club.stamps[0].event).toBe(CLUB_EXPRESS[0].title)
+    expect(row.stats.progress.club.stamps[0].event).toBe(clubExpress('spring').title)
     expect(row.status).toBe('to-go')
   })
 
   it('reads “Six to go” with every Record button still to use, and names no event', () => {
     expect(lineMessage(row.stats, ctx)).toEqual({
       head: 'Six to go',
-      sub: '1 more in-person training, 1 more fair, 1 more Hub course and 1 more Club Express event. Quota and supplier growth results land June 30.',
+      sub: '1 more in-person training, 1 more fair, 1 more Hub course and 1 more Club Express event. Quota and supplier growth results final December 31.',
     })
   })
 
@@ -200,7 +200,7 @@ describe('Record', () => {
     expect(growthOf(model, hannah)).toBeNull()
     const after = record(hannah, ['quota'])
     expect(growthOf(after.model, hannah)).toBe(true)
-    expect(growthOf(after.model, hannah, '2027-06-16')).toBeNull()
+    expect(growthOf(after.model, hannah, dayBefore(DEMO_TODAY))).toBeNull()
     const stats = rowOf(after.board, 'Hannah Kowalski').stats
     expect(stats.progress.growth).toMatchObject({ met: true, counted: 1 })
   })

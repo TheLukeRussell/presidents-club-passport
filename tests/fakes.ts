@@ -71,12 +71,12 @@ const counts = (slug: string, name: string, team: string, over: Partial<CountsRo
 })
 
 // Three made-up reps: Jo has done everything that's happened so far (Club
-// Express Spring and the quota are still to come) and met the growth target,
+// Express Fall and the quota are still to come) and met the growth target,
 // Pat is part way, and Sam's growth target came in not met.
 export const ROSTER: Fake = {
   rows: [
-    counts('jo-park', 'Jo Park', 'Networking', { in_person_training: 4, virtual_training: 1, supplier_fair: 2, hub_training: 2, club_express: 1, club_express_fall: 1, quota: 0, growth_target_met: true }),
-    counts('pat-rivera', 'Pat Rivera', 'POSB', { in_person_training: 2, virtual_training: 1, supplier_fair: 1, hub_training: 1, club_express: 1, club_express_fall: 1 }),
+    counts('jo-park', 'Jo Park', 'Networking', { in_person_training: 4, virtual_training: 1, supplier_fair: 2, hub_training: 2, club_express: 1, club_express_fall: 0, quota: 0, growth_target_met: true }),
+    counts('pat-rivera', 'Pat Rivera', 'POSB', { in_person_training: 2, virtual_training: 1, supplier_fair: 1, hub_training: 1, club_express: 1, club_express_fall: 0 }),
     counts('sam-lee', 'Sam Lee', 'Communications', { in_person_training: 1, growth_target_met: false }),
   ],
 }

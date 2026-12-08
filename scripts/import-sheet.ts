@@ -8,7 +8,7 @@
 import { mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { ACTIVITIES, ACTIVITY_NAMES, DEMO_TODAY, EXPIRY_DATE, FISCAL_YEAR, ISSUE_DATE, TEAMS } from '../src/config.ts'
+import { ACTIVITIES, ACTIVITY_NAMES, DEMO_TODAY, EXPIRY_DATE, ISSUE_DATE, PROGRAM_YEAR, TEAMS } from '../src/config.ts'
 import type { RepRow, StampRow } from '../src/data/types.ts'
 import { guessSeparator, parseCsv } from '../src/lib/csv.ts'
 import { cleanData, columnClashes, tableToRecords, toRepRow, toStampRow } from '../src/lib/sheet.ts'
@@ -137,7 +137,7 @@ stamps.records.forEach((raw, i) => {
   const row = toStampRow(raw)
   if (typeof row === 'string') return
   if (row.date < ISSUE_DATE || row.date > EXPIRY_DATE) {
-    found.push(`Stamps row ${stamps.sheetRow[i]}: dated ${row.date}, outside ${FISCAL_YEAR} (${ISSUE_DATE} to ${EXPIRY_DATE})`)
+    found.push(`Stamps row ${stamps.sheetRow[i]}: dated ${row.date}, outside ${PROGRAM_YEAR} (${ISSUE_DATE} to ${EXPIRY_DATE})`)
   } else if (row.date > DEMO_TODAY) later.push(stamps.sheetRow[i])
 })
 if (later.length) {

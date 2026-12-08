@@ -8,7 +8,7 @@
 import { useEffect, useRef } from 'react'
 import type { Result } from '../../config'
 import { GROWTH_PAGE, QUOTA_PAGE } from '../../lib/book'
-import { endorsement, resultsDay } from '../../lib/messages'
+import { endorsement, resultsFinal } from '../../lib/messages'
 import type { Rep } from '../../lib/model'
 import type { RepStats } from '../../lib/rules'
 import { useReducedMotion } from '../../state/useMedia'
@@ -41,14 +41,14 @@ const WORDS: Record<Result, { title: string; label: string; due: string; missed:
   quota: {
     title: 'Sales growth quota',
     label: 'Quota seal',
-    due: 'Quota results land',
+    due: 'Quota results final',
     missed: 'The year closed before quota was hit.',
     seal: 'quota achieved',
   },
   growth: {
     title: 'Supplier growth target',
     label: 'Growth target seal',
-    due: 'Supplier growth results land',
+    due: 'Supplier growth results final',
     missed: 'The supplier growth target wasn’t met this year.',
     seal: 'supplier growth target met',
   },
@@ -109,9 +109,9 @@ export function SealPage({ result, rep, stats, landing, onLanded, still }: Props
     else el.scrollIntoView({ block: 'center' })
   }, [playing])
 
-  // "June 30" stays on one line. A growth target that came in not met is
-  // final, even before the year closes.
-  const before = p.reachable ? `${words.due} ${resultsDay().replace(' ', '\u00a0')}. Your seal goes here.` : words.missed
+  // "December 31, 2027" stays on one line. A growth target that came in not
+  // met is final, even before the year closes.
+  const before = p.reachable ? `${words.due} ${resultsFinal().replaceAll(' ', '\u00a0')}. Your seal goes here.` : words.missed
 
   return (
     <Page

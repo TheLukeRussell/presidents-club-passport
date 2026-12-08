@@ -3,7 +3,7 @@
 // mark, one line of foil at the foot, and a way back to the front.
 
 import type { CSSProperties } from 'react'
-import { EXPIRY_DATE, FISCAL_YEAR, ISSUE_DATE } from '../../config'
+import { EXPIRY_DATE, ISSUE_DATE } from '../../config'
 import { stampDate } from '../../lib/format'
 import type { Rep } from '../../lib/model'
 import { ChipMark } from './ChipMark'
@@ -25,7 +25,7 @@ export function BackCover({ rep, onFront, still }: Props) {
     <section className="page cover cover--back" aria-label={`Back cover of ${rep.name}’s passport`}>
       <span className="cover__mark cover__logo" role="img" aria-label="ScanSource" style={{ '--logo': LOGO } as CSSProperties} />
       <p className="cover__back-note foil">
-        Valid for {FISCAL_YEAR}, <span className="cover__date">{stampDate(ISSUE_DATE)}</span> to{' '}
+        Valid <span className="cover__date">{stampDate(ISSUE_DATE)}</span> to{' '}
         <span className="cover__date">{stampDate(EXPIRY_DATE)}</span>.
       </p>
       <div className="cover__foot">
