@@ -121,6 +121,7 @@ A file with a password, or a sensitivity label that encrypts it, can't be read: 
 **What it does:**
 - The dry run reads the database and lists the new reps, team changes, every count that changes (before → after), the growth-target results and every row it left out and why. It writes nothing. `--apply` writes exactly that, in one transaction.
 - `--as-of 2027-03-31` sets the day the file covers up to. It defaults to today and can't be after today. Club Express only counts from a file dated on or after the session.
+- A new rep with the same name as someone already on file gets a `!!` warning: it's usually the same person under a mistyped email. Fix it before `--apply`, because a rep's passport address is theirs for good once they're added, even if their file is later voided.
 - The same file twice is refused. A different file with the very same numbers is refused too unless you add `--allow-repeat`, since it's usually the same file saved again.
 - A column that looks like a count but isn't one it knows ("Quota (Y/N)", "# of supplier fairs") gets a `!!` warning, and `--apply` refuses the file until it's in that person's column map (or you add `--allow-unread` to leave it out on purpose).
 - A total never shows below zero, but the shortfall stays underneath, so the next +1 wouldn't show. The dry run flags any total a file would take below zero with `!!`.

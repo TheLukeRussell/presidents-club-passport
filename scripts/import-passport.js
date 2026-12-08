@@ -455,6 +455,35 @@ if (plan.alreadyImported) {
 show(`Left out (${plan.skipped.length}):`, plan.skipped, Infinity)
 console.log(`\nReps: ${plan.newReps.length} new, ${plan.changedReps.length} with a new team or name, ${plural(plan.payload.row_count, 'row')} in all`)
 show('New reps:', plan.newReps.map((r) => `+ ${r.email}  ${r.name}${r.team ? `  (${r.team})` : ''}`))
+// A new rep with the same name as someone already on file is usually the
+// same person under a mistyped email. Caught here, before it goes in: once a
+// rep is added their passport address is theirs for good, so a voided typo
+// would leave the real rep at jo-smith-2.
+if (plan.newReps.length) {
+  let everyone = []
+  try {
+    everyone = await all(() => db.from('rep_details').select('rep_id, name').order('rep_id'), 'Reading names')
+  } catch (error) {
+    fail(nothingWritten(error.message))
+  }
+  const key = (name) => String(name).toLowerCase().replace(/\s+/g, ' ').trim()
+  const onFile = new Map()
+  for (const r of everyone) onFile.set(key(r.name), [...(onFile.get(key(r.name)) ?? []), r.rep_id])
+  const clashes = plan.newReps.filter((r) => onFile.has(key(r.name)))
+  if (clashes.length) {
+    const ids = [...new Set(clashes.flatMap((r) => onFile.get(key(r.name))))]
+    const emailOf = new Map()
+    for (const part of chunks(ids)) {
+      for (const r of await all(() => db.from('reps').select('id, email').in('id', part).order('id'), 'Reading reps').catch((error) => fail(nothingWritten(error.message)))) emailOf.set(r.id, r.email)
+    }
+    show(
+      `!! ${plural(clashes.length, 'new rep')} with the same name as someone already on file. If an email is mistyped, fix it in the file before --apply:`,
+      clashes.map((r) => `!! + ${r.email}  ${r.name}: the same name as ${onFile.get(key(r.name)).map((id) => emailOf.get(id)).join(', ')}`),
+      Infinity,
+    )
+  }
+}
+
 // Reps the database has, but only from files that were since voided: they're
 // off the passport, and this file puts them back on it.
 const unlisted = new Map(state.reps.filter((r) => !r.listed).map((r) => [r.email, r]))
