@@ -1,10 +1,9 @@
 -- rep_progress: one row per rep on the passport (listed by a file that isn't
 -- voided, see rep_details) with their current team, their count for each
 -- kind of activity, the minimum it needs, whether it's met, and how far they
--- are overall. It's
--- here for PostHog dashboards and the service role, not the browser. The
--- passport works its numbers out in the browser (src/lib/rules.ts) from
--- passport_counts, so the two follow the same rules:
+-- are overall. It's here for PostHog dashboards and the service role, not
+-- the browser. The passport works its numbers out in the browser
+-- (src/lib/rules.ts) from passport_counts, so the two follow the same rules:
 --   - Counts are the tally in rep_counts: what every file that hasn't been
 --     voided added, never below zero. A file can't be dated after today, so
 --     nothing counts early.
