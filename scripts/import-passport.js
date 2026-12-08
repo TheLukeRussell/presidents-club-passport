@@ -31,6 +31,9 @@
 //   --update-names       let the file's names replace the ones on record.
 //                        Without it a rep's name is only set when they're new.
 //   --allow-repeat       import a file whose numbers match an earlier one.
+//   --allow-unread       import a file with columns that look like counts
+//                        but aren't ones it knows (their numbers are left
+//                        out). Better: add them to the column map.
 //
 // It needs SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in a .env file at the
 // repo root (copy .env.example). Without them it only checks the file. The
@@ -54,7 +57,7 @@ import { readXlsx, XlsxError } from '../src/lib/xlsx.ts'
 
 const ROOT = join(fileURLToPath(new URL('.', import.meta.url)), '..')
 const USAGE = `Usage:
-  npm run import:passport -- --from <name> <file.xlsx|file.csv> [--as-of YYYY-MM-DD] [--sheet <name>] [--update-names] [--allow-repeat] [--apply]
+  npm run import:passport -- --from <name> <file.xlsx|file.csv> [--as-of YYYY-MM-DD] [--sheet <name>] [--update-names] [--allow-repeat] [--allow-unread] [--apply]
   npm run import:passport -- --list [--from <name>]
   npm run import:passport -- --void <import id> --reason "why" [--apply]`
 const CHUNK = 100 // rows per request, which keeps each request's address well under server limits
@@ -76,7 +79,7 @@ if (argv.includes('--help') || argv.includes('-h')) {
   console.log(USAGE)
   process.exit(0)
 }
-const FLAGS = ['--apply', '--list', '--update-names', '--allow-repeat']
+const FLAGS = ['--apply', '--list', '--update-names', '--allow-repeat', '--allow-unread']
 const VALUED = ['--from', '--as-of', '--sheet', '--void', '--reason']
 const options = {}
 const files = []
@@ -503,6 +506,9 @@ if (!apply) {
   process.exit(0)
 }
 if (plan.repeatOf && !options['--allow-repeat']) fail('Not imported: these numbers match an earlier file (see above). Add --allow-repeat if it really is new. Nothing was written.')
+if (read.lookalikes.length && !options['--allow-unread']) {
+  fail(`Not imported: ${read.lookalikes.map((name) => `“${name}”`).join(', ')} ${read.lookalikes.length === 1 ? 'looks like a count' : 'look like counts'} it would leave out (see above). Add ${read.lookalikes.length === 1 ? 'it' : 'them'} to import-maps/${contributor}.json, or add --allow-unread to import without ${read.lookalikes.length === 1 ? 'it' : 'them'}. Nothing was written.`)
+}
 
 // Writing (only with --apply) ---------------------------------------------------------
 // One call, one transaction: the whole file goes in, or none of it does.
