@@ -12,9 +12,9 @@
 -- What posthog_reader can do: SELECT, on those views and on the same columns
 -- of the real tables underneath them. Never reps.email, an import's file
 -- name, fingerprints or void reason, never a write, and nothing outside the
--- passport tables. The grants are what stop writes; its
--- sessions are also read-only by default, as a setting the role could change
--- for itself, so treat that as a seatbelt rather than the lock.
+-- passport tables. The grants are what stop writes; its sessions are also
+-- read-only by default, as a setting the role could change for itself, so
+-- treat that as a seatbelt rather than the lock.
 --
 -- Why a schema of views: PostHog's Postgres sync reads each table with
 -- SELECT *. On the real reps table that would fail, because email is held
@@ -49,9 +49,9 @@ alter role posthog_reader set statement_timeout = '60s';
 -- The real tables ----------------------------------------------------------------
 -- Every column the views below show, and the ones rep_counts, rep_details
 -- and growth_targets need to add the tally up. Never reps.email, an
--- import's file name, fingerprints or void reason. Row-level security stays on, and a role
--- that doesn't bypass it sees no rows unless a policy names it, so each table
--- gets one that lets posthog_reader read every row.
+-- import's file name, fingerprints or void reason. Row-level security stays
+-- on, and a role that doesn't bypass it sees no rows unless a policy names
+-- it, so each table gets one that lets posthog_reader read every row.
 
 grant usage on schema public to posthog_reader;
 grant select (id, slug, name, team, company, created_at, updated_at) on table public.reps to posthog_reader;
