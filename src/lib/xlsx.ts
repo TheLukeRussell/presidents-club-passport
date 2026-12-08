@@ -478,10 +478,11 @@ export async function readXlsx(input: Uint8Array, sheetName?: string): Promise<W
   const relsPart = 'xl/_rels/workbook.xml.rels'
   const rels = await readPart(input, entries, relsPart)
   const relationships = rels ? elements(rels, relsPart, 'Relationship') : []
-  const relationship = (s: Record<string, string>) => {
-    const id = s['r:id'] ?? Object.entries(s).find(([k]) => k.endsWith(':id'))?.[1]
-    return relationships.find((r) => r.Id === id)
-  }
+  // Looked up by Id, not searched for each sheet, so a workbook with
+  // thousands of sheets doesn't take minutes.
+  const byId = new Map<string | undefined, Record<string, string>>()
+  for (const r of relationships) if (!byId.has(r.Id)) byId.set(r.Id, r)
+  const relationship = (s: Record<string, string>) => byId.get(s['r:id'] ?? Object.entries(s).find(([k]) => k.endsWith(':id'))?.[1])
 
   // Asked for by name, any sheet will do. Otherwise it's the first sheet of
   // cells a person sees in Excel: a hidden sheet at the front is usually a
