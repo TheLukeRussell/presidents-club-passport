@@ -15,13 +15,19 @@
 .stamp--ink-3 { color: var(--color-stamp-3); }
 .stamp--ink-4 { color: var(--color-stamp-4); }
 
-.stamp__line--heavy { fill: none; stroke: currentColor; stroke-width: 3; }
-.stamp__line--light { fill: none; stroke: currentColor; stroke-width: 1.25; }
+/* Line weights are set so nothing on a stamp is thinner than about two
+   pixels. When the book is picked up and tilted, the browser draws it once
+   and then stretches that picture to every angle. A line about one pixel wide
+   smears into the paper as it lands between pixels, so the inner ring, the
+   rules and the emblem used to flicker and go jagged while the rest of the
+   page held steady. */
+.stamp__line--heavy { fill: none; stroke: currentColor; stroke-width: 3.5; }
+.stamp__line--light { fill: none; stroke: currentColor; stroke-width: 2; }
 
 /* The emblem in the middle. It's drawn on a 24-unit grid and scaled up by
-   a half or more, so 1.6 here comes out close to the heavy outline. The few
+   a half or more, so 1.9 here comes out close to the heavy outline. The few
    solid areas (a pennant, awning stripes, an arrowhead) are filled in ink. */
-.stamp__icon { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.stamp__icon { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 .stamp__icon .stamp__fill { fill: currentColor; stroke-width: 0.6; }
 
 /* The name (TRAINING, SUPPLIER FAIR, HUB COURSE, CLUB EXPRESS) under the
