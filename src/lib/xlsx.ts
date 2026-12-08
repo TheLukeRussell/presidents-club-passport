@@ -144,6 +144,14 @@ async function inflate(data: Uint8Array): Promise<Uint8Array> {
 // Part names don't care about case (Excel opens a file whose relationship
 // says Sheet1.xml for sheet1.xml), and a zip made on Windows can have \ in
 // them, so either is tried when the exact name isn't there.
+// A part's text. Almost every writer uses UTF-8; one that saved a part as
+// UTF-16 says so with a byte-order mark.
+function decodeText(data: Uint8Array): string {
+  if (data[0] === 0xff && data[1] === 0xfe) return new TextDecoder('utf-16le').decode(data)
+  if (data[0] === 0xfe && data[1] === 0xff) return new TextDecoder('utf-16be').decode(data)
+  return text.decode(data)
+}
+
 async function readPart(bytes: Uint8Array, entries: Map<string, Entry>, name: string): Promise<string | null> {
   const loose = (n: string) => n.replace(/\\/g, '/').toLowerCase()
   const entry = entries.get(name) ?? [...entries].find(([n]) => loose(n) === loose(name))?.[1]
@@ -154,10 +162,10 @@ async function readPart(bytes: Uint8Array, entries: Map<string, Entry>, name: st
   const start = entry.offset + 30 + view.getUint16(entry.offset + 26, true) + view.getUint16(entry.offset + 28, true)
   if (start + entry.compressedSize > bytes.length) throw new XlsxError(`This .xlsx is damaged (${name} is cut short).`)
   const data = bytes.subarray(start, start + entry.compressedSize)
-  if (entry.method === 0) return text.decode(data)
+  if (entry.method === 0) return decodeText(data)
   if (entry.method !== 8) throw new XlsxError(`This .xlsx uses a compression it can’t read (method ${entry.method}).`)
   try {
-    return text.decode(await inflate(data))
+    return decodeText(await inflate(data))
   } catch (error) {
     // Data that won't unpack fails with a bare TypeError, often with no
     // message at all.
@@ -459,12 +467,31 @@ export interface Workbook {
   rows: Cell[][]
 }
 
+const utf16le = (word: string) => Uint8Array.from([...word].flatMap((c) => [c.charCodeAt(0), 0]))
+
+// Whether the bytes hold the pattern anywhere.
+function contains(bytes: Uint8Array, pattern: Uint8Array): boolean {
+  outer: for (let i = bytes.indexOf(pattern[0]); i !== -1 && i <= bytes.length - pattern.length; i = bytes.indexOf(pattern[0], i + 1)) {
+    for (let j = 1; j < pattern.length; j++) if (bytes[i + j] !== pattern[j]) continue outer
+    return true
+  }
+  return false
+}
+
 // The sheet named, or the first sheet of cells Excel shows, as rows. A cell
 // that's empty is null; rows keep their place, so row 3 in Excel is rows[2]
 // here. Each row stops at its last cell, and the rows at the last one with
 // something in it.
 export async function readXlsx(input: Uint8Array, sheetName?: string): Promise<Workbook> {
+  // An old .xls and an encrypted .xlsx both start like this: Office wraps a
+  // workbook with a password, or a sensitivity label that encrypts it, in
+  // the same container, with a stream called EncryptedPackage inside.
   if (input.length >= 4 && input[0] === 0xd0 && input[1] === 0xcf && input[2] === 0x11 && input[3] === 0xe0) {
+    if (contains(input, utf16le('EncryptedPackage'))) {
+      throw new XlsxError(
+        'This file is protected: it has a password, or a sensitivity label that encrypts it. Save a copy without the password (or with a label that doesn’t encrypt) and import that.',
+      )
+    }
     throw new XlsxError('This is the old .xls format. Open it in Excel and save it as .xlsx (or .csv).')
   }
   const entries = zipEntries(input)
@@ -495,14 +522,39 @@ export async function readXlsx(input: Uint8Array, sheetName?: string): Promise<W
     : (sheets.find((s) => shown(s) && ofCells(s)) ?? sheets.find(shown) ?? sheets[0])
   if (!wanted) throw new XlsxError(`There’s no sheet called “${sheetName}”. The sheets are: ${sheets.map((s) => s.name).join(', ')}.`)
 
-  const sheetTarget = relationship(wanted)?.Target ?? `worksheets/sheet${sheets.indexOf(wanted) + 1}.xml`
+  // A part's name as the relationship gives it, or, if the zip has it
+  // under its plain name, with any %20 and the like decoded.
+  const readTarget = async (target: string) => {
+    const found = await readPart(input, entries, target)
+    if (found !== null) return found
+    let plain: string
+    try {
+      plain = decodeURIComponent(target)
+    } catch {
+      return null
+    }
+    return plain === target ? null : readPart(input, entries, plain)
+  }
   const stringsTarget = relationships.find((r) => r.Type?.endsWith('/sharedStrings'))?.Target ?? 'sharedStrings.xml'
-  const target = resolveTarget('xl', sheetTarget)
-  const sheetXml = await readPart(input, entries, target)
-  if (!sheetXml) throw new XlsxError(`This workbook is missing the sheet “${wanted.name}” (${target}).`)
-
   const stringsPart = resolveTarget('xl', stringsTarget)
-  const strings = sharedStrings(await readPart(input, entries, stringsPart), stringsPart)
-  const sheet = wanted.name ?? 'Sheet1'
-  return { sheet, sheets: sheets.map((s) => s.name ?? ''), rows: sheetRows(sheetXml, target, sheet, strings) }
+  const strings = sharedStrings(await readTarget(stringsPart), stringsPart)
+
+  const read = async (s: Record<string, string>) => {
+    const target = resolveTarget('xl', relationship(s)?.Target ?? `worksheets/sheet${sheets.indexOf(s) + 1}.xml`)
+    const sheetXml = await readTarget(target)
+    if (!sheetXml) throw new XlsxError(`This workbook is missing the sheet “${s.name}” (${target}).`)
+    const name = s.name ?? 'Sheet1'
+    return { sheet: name, sheets: sheets.map((x) => x.name ?? ''), rows: sheetRows(sheetXml, target, name, strings) }
+  }
+  const book = await read(wanted)
+  // Not asked for by name, and the first sheet a person sees is empty (a
+  // chart that LibreOffice saved as an ordinary sheet, say): the next shown
+  // sheet with something on it is the data.
+  if (!sheetName && !book.rows.length) {
+    for (const s of sheets.slice(sheets.indexOf(wanted) + 1).filter((x) => shown(x) && ofCells(x))) {
+      const next = await read(s)
+      if (next.rows.length) return next
+    }
+  }
+  return book
 }

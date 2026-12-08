@@ -82,6 +82,28 @@ describe('readXlsx', () => {
     await expect(readXlsx(new Uint8Array())).rejects.toThrow('This isn’t an .xlsx file')
   })
 
+  it('tells a password-protected or encrypted-label file from an old .xls', async () => {
+    // Both start the same way; only the protected one holds EncryptedPackage.
+    await expect(readXlsx(fixture('protected.xlsx'))).rejects.toThrow(/protected: it has a password, or a sensitivity label/)
+    await expect(readXlsx(fixture('old.xls'))).rejects.toThrow(/old \.xls format/)
+  })
+
+  it('reads a sheet saved as UTF-16, and a part whose name the workbook percent-encodes', async () => {
+    expect((await readXlsx(fixture('utf16.xlsx'))).rows).toEqual([
+      ['Email', 'Name'],
+      ['nia.roe@example.com', 'Nia Roe'],
+    ])
+    expect((await readXlsx(fixture('encoded-name.xlsx'))).rows).toEqual([['Email'], ['nia.roe@example.com']])
+  })
+
+  it('moves on from an empty first sheet to the next one with something on it, unless asked for it', async () => {
+    const book = await readXlsx(fixture('empty-first.xlsx'))
+    expect(book.sheet).toBe('Data')
+    expect(book.rows).toEqual([['Email'], ['nia.roe@example.com']])
+    // Asked for by name, the empty one is what comes back.
+    expect((await readXlsx(fixture('empty-first.xlsx'), 'Chart')).rows).toEqual([])
+  })
+
   it('reads an empty <t/> as nothing, not as the text after it (by hand, with x: prefixes)', async () => {
     const book = await readXlsx(fixture('handmade.xlsx'))
     expect(book.sheet).toBe('Data')
