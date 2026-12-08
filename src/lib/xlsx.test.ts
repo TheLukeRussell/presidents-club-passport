@@ -104,6 +104,15 @@ describe('readXlsx', () => {
     expect((await readXlsx(fixture('hidden-first.xlsx'), 'OLD')).rows).toEqual([['Email'], ['old.rep@example.com']])
   })
 
+  it('passes over a chart sheet in front, which has no cells, unless it’s named (xlsxwriter)', async () => {
+    // Chart is a chart sheet, then Lists is hidden, then Data.
+    const book = await readXlsx(fixture('chart-first.xlsx'))
+    expect(book.sheets).toEqual(['Chart', 'Lists', 'Data'])
+    expect(book.sheet).toBe('Data')
+    expect(book.rows).toEqual([['Email', 'Supplier fairs'], ['nia.roe@example.com', 3]])
+    expect((await readXlsx(fixture('chart-first.xlsx'), 'Chart')).rows).toEqual([])
+  })
+
   it('finds a sheet however its relationship points to it', async () => {
     // Relative to xl/: ../xl/worksheets/back.xml (the shared strings are
     // at ../xl/sharedStrings.xml too, see the test above), ../worksheets/
@@ -113,6 +122,30 @@ describe('readXlsx', () => {
     expect((await readXlsx(fixture('handmade.xlsx'), 'Up a level')).rows).toEqual([['Up a level']])
     expect((await readXlsx(fixture('handmade.xlsx'), 'From the top')).rows).toEqual([['From the top']])
     expect((await readXlsx(fixture('handmade.xlsx'), 'Formulas')).rows).toHaveLength(2)
+  })
+
+  it('finds a part whatever the case of its name, or with \\ from a Windows zip (by hand)', async () => {
+    // Case points to worksheets/Sheet1.xml and SharedStrings.xml, which are
+    // sheet1.xml and sharedStrings.xml in the zip. Backslash's part is
+    // xl\worksheets\back.xml.
+    expect((await readXlsx(fixture('odd-paths.xlsx'), 'Case')).rows).toEqual([['Case']])
+    expect((await readXlsx(fixture('odd-paths.xlsx'), 'Backslash')).rows).toEqual([['Backslash']])
+  })
+
+  it('refuses a part that’s damaged, or a cell pointing past the shared strings, saying so (by hand)', async () => {
+    for (const [sheet, why] of [
+      ['Bad text', 'a cell in the sheet “Bad text” points to text that isn’t in the file'], // <v>9</v>, with two strings
+      ['Won’t unpack', 'xl/worksheets/sheet2.xml won’t unpack'], // its compressed data is garbage
+      ['Cut short', 'xl/worksheets/sheet3.xml is cut short'], // the zip says it's bigger than the whole file
+      ['No header', 'xl/worksheets/sheet4.xml is missing its header'], // the zip points past the end of the file
+    ]) {
+      const error = await readXlsx(fixture('damaged.xlsx'), sheet).catch((e: unknown) => e)
+      expect(error).toBeInstanceOf(XlsxError)
+      expect((error as Error).message).toBe(`This .xlsx is damaged (${why}).`)
+    }
+    // A shared string cell with an empty <v>, or none, is blank, not the
+    // first string.
+    expect((await readXlsx(fixture('damaged.xlsx'), 'Empty text')).rows).toEqual([['Email']])
   })
 
   it('gives an unreadable cell, not a blank, for an error or a formula with no result (openpyxl)', async () => {
