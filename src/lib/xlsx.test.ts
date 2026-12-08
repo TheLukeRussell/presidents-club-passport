@@ -111,6 +111,10 @@ describe('readXlsx', () => {
     expect(book.sheet).toBe('Data')
     expect(book.rows).toEqual([['Email', 'Supplier fairs'], ['nia.roe@example.com', 3]])
     expect((await readXlsx(fixture('chart-first.xlsx'), 'Chart')).rows).toEqual([])
+    // And 30,000 of them, each with its own relationship, take no time.
+    const start = performance.now()
+    expect((await readXlsx(fixture('many-sheets.xlsx'))).sheet).toBe('Data')
+    expect(performance.now() - start).toBeLessThan(1000)
   })
 
   it('finds a sheet however its relationship points to it', async () => {
