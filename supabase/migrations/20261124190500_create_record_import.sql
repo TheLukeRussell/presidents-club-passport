@@ -34,14 +34,16 @@
 -- This migration only creates things. Nothing here drops, truncates or
 -- deletes.
 
--- Leading and trailing whitespace off, tabs and line breaks included.
+-- Leading and trailing whitespace off: tabs and line breaks, and the
+-- Unicode kinds (a no-break space, a zero-width space, a byte-order mark),
+-- the same set the tables' checks use.
 create function public.import_tidy(value text)
 returns text
 language sql
 immutable
 set search_path = ''
 as $$
-  select nullif(regexp_replace(value, '^\s+|\s+$', '', 'g'), '')
+  select nullif(regexp_replace(value, '^[[:space:]\u0085\u00a0\u1680\u180e\u2000-\u200b\u2028\u2029\u202f\u205f\u3000\ufeff]+|[[:space:]\u0085\u00a0\u1680\u180e\u2000-\u200b\u2028\u2029\u202f\u205f\u3000\ufeff]+$', '', 'g'), '')
 $$;
 
 -- The reps in an import, one row each, tidied the way the reps table
@@ -73,6 +75,8 @@ declare
   file_as_of date := coalesce((payload->>'as_of')::date, (now() at time zone 'America/New_York')::date);
   nameless text;
   unlisted text;
+  mistyped text;
+  twice text;
   reps_added int;
   reps_updated int;
   wanted int;
@@ -89,6 +93,28 @@ begin
   insert into public.imports (contributor, file_name, file_sha256, content_sha256, as_of, row_count)
   values (payload->>'contributor', payload->>'file_name', payload->>'file_sha256', payload->>'content_sha256', file_as_of, coalesce((payload->>'row_count')::int, 0))
   returning id into new_import;
+
+  -- Emails, names and teams have to be text. A number or a list where a
+  -- name should be is a mistake upstream, not something to store as text.
+  select string_agg(distinct coalesce(x->>'email', '(no email)'), ', ') into mistyped
+  from jsonb_array_elements(coalesce(payload->'reps', '[]'::jsonb)) x
+  where jsonb_typeof(x->'email') not in ('string', 'null') or jsonb_typeof(x->'name') not in ('string', 'null') or jsonb_typeof(x->'team') not in ('string', 'null');
+  if mistyped is not null then
+    raise exception 'Emails, names and teams have to be text: %. Nothing was written.', mistyped;
+  end if;
+
+  -- A rep listed twice has to say the same both times, or which one counts
+  -- would be down to chance.
+  select string_agg(d.email, ', ') into twice
+  from (
+    select lower(public.import_tidy(x.email)) as email
+    from jsonb_to_recordset(coalesce(payload->'reps', '[]'::jsonb)) as x(email text, name text, team text)
+    group by 1
+    having count(distinct row(public.import_tidy(x.name), public.import_tidy(x.team))) > 1
+  ) d;
+  if twice is not null then
+    raise exception 'The file lists these reps more than once, with different names or teams: %. Nothing was written.', twice;
+  end if;
 
   -- Every number and result has to be for a rep the file lists. One that
   -- isn't would count, but voiding the file couldn't take its rep away.
@@ -164,8 +190,8 @@ begin
   );
 exception
   -- Two runs at the same moment: the same file, or two files adding the same
-  -- new rep. The second one stops with nothing written either way; say so
-  -- in words. Any other clash (the same rep and kind twice in one file, say)
+  -- new rep, or two new reps with the same name (the same passport address).
+  -- The second one stops with nothing written either way; say so in words. Any other clash (the same rep and kind twice in one file, say)
   -- keeps its own message.
   when unique_violation then
     get stacked diagnostics broken = constraint_name;
@@ -173,6 +199,8 @@ exception
       raise exception 'Another run imported this same file a moment ago. Nothing was written.';
     elsif broken = 'reps_email_key' then
       raise exception 'Another import added one of these reps at the same moment. Nothing was written; run it again.';
+    elsif broken = 'reps_slug_key' then
+      raise exception 'Another import added a rep with the same name at the same moment. Nothing was written; run it again.';
     end if;
     raise;
 end;

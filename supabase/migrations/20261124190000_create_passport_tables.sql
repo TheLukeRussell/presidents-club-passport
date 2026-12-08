@@ -60,10 +60,13 @@ create table public.reps (
   updated_at timestamptz not null default now(),
   constraint reps_email_key unique (email),
   constraint reps_slug_key unique (slug),
-  -- No whitespace anywhere in an email, tabs and line breaks included.
-  constraint reps_email_is_clean check (email = lower(email) and email !~ '\s' and email like '%_@_%'),
+  -- No whitespace anywhere in an email: tabs and line breaks, and the
+  -- Unicode kinds a spreadsheet can carry too (a no-break space, a
+  -- zero-width space, a byte-order mark). Spelled out, so it doesn't depend
+  -- on the database's locale. The same set is used for names and teams.
+  constraint reps_email_is_clean check (email = lower(email) and email !~ '[[:space:]\u0085\u00a0\u1680\u180e\u2000-\u200b\u2028\u2029\u202f\u205f\u3000\ufeff]' and email like '%_@_%'),
   -- A name has to have something in it besides whitespace.
-  constraint reps_name_not_blank check (name ~ '\S'),
+  constraint reps_name_not_blank check (name ~ '[^[:space:]\u0085\u00a0\u1680\u180e\u2000-\u200b\u2028\u2029\u202f\u205f\u3000\ufeff]'),
   constraint reps_slug_is_clean check (slug ~ '^[a-z0-9]+(-[a-z0-9]+)*$')
 );
 
@@ -172,8 +175,10 @@ create table public.imports (
   constraint imports_fingerprints_look_right check (file_sha256 ~ '^[0-9a-f]{64}$' and content_sha256 ~ '^[0-9a-f]{64}$'),
   constraint imports_row_count_not_negative check (row_count >= 0),
   constraint imports_void_has_a_reason check ((voided_at is null) = (void_reason is null)),
-  -- A reason has to say something: not just spaces, tabs or line breaks.
-  constraint imports_void_reason_not_blank check (void_reason is null or void_reason ~ '\S')
+  -- A reason has to say something, not just whitespace.
+  constraint imports_void_reason_not_blank check (void_reason is null or void_reason ~ '[^[:space:]\u0085\u00a0\u1680\u180e\u2000-\u200b\u2028\u2029\u202f\u205f\u3000\ufeff]'),
+  -- A real day, not -infinity, which would pass "not after today".
+  constraint imports_as_of_is_a_day check (isfinite(as_of))
 );
 
 create index imports_content_sha256_idx on public.imports (content_sha256);
@@ -212,6 +217,10 @@ begin
   if (new.id, new.contributor, new.file_name, new.file_sha256, new.content_sha256, new.as_of, new.row_count, new.imported_at, new.seq)
      is distinct from (old.id, old.contributor, old.file_name, old.file_sha256, old.content_sha256, old.as_of, old.row_count, old.imported_at, old.seq) then
     raise exception 'An import can only be voided, not changed.';
+  end if;
+  -- When it was voided is when this ran, whatever the update says.
+  if new.voided_at is not null then
+    new.voided_at := now();
   end if;
   return new;
 end;
@@ -264,8 +273,8 @@ create table public.rep_listings (
   team text,
   created_at timestamptz not null default now(),
   constraint rep_listings_pkey primary key (import_id, rep_id),
-  constraint rep_listings_name_not_blank check (name is null or name ~ '\S'),
-  constraint rep_listings_team_not_blank check (team is null or team ~ '\S')
+  constraint rep_listings_name_not_blank check (name is null or name ~ '[^[:space:]\u0085\u00a0\u1680\u180e\u2000-\u200b\u2028\u2029\u202f\u205f\u3000\ufeff]'),
+  constraint rep_listings_team_not_blank check (team is null or team ~ '[^[:space:]\u0085\u00a0\u1680\u180e\u2000-\u200b\u2028\u2029\u202f\u205f\u3000\ufeff]')
 );
 
 create index rep_listings_rep_id_idx on public.rep_listings (rep_id);
@@ -477,8 +486,35 @@ left join totals t on t.rep_id = r.id;
 
 comment on view public.rep_counts is 'Per rep and kind: the sum of contributions from imports that aren''t voided, never below zero; sessions and the quota top out at 1.';
 
+-- Nothing is ever changed or deleted after the fact, by anyone, the
+-- database's owner included: a file's rows (its contributions, listings and
+-- growth reports) stay exactly as they went in, and no import or rep is
+-- ever removed. The grants already keep the API roles out; this holds for
+-- the SQL Editor too. A wrong file is voided and a corrected one imported.
+create function public.rows_stay_as_they_are()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  raise exception 'Rows in % are never changed or deleted. Void the file and import a corrected one.', tg_table_name;
+end;
+$$;
+
+create trigger contributions_stay_as_they_are before update or delete on public.contributions for each row execute function public.rows_stay_as_they_are();
+create trigger growth_reports_stay_as_they_are before update or delete on public.growth_reports for each row execute function public.rows_stay_as_they_are();
+create trigger rep_listings_stay_as_they_are before update or delete on public.rep_listings for each row execute function public.rows_stay_as_they_are();
+create trigger imports_stay before delete on public.imports for each row execute function public.rows_stay_as_they_are();
+create trigger reps_stay before delete on public.reps for each row execute function public.rows_stay_as_they_are();
+create trigger contributions_no_truncate before truncate on public.contributions for each statement execute function public.rows_stay_as_they_are();
+create trigger growth_reports_no_truncate before truncate on public.growth_reports for each statement execute function public.rows_stay_as_they_are();
+create trigger rep_listings_no_truncate before truncate on public.rep_listings for each statement execute function public.rows_stay_as_they_are();
+create trigger imports_no_truncate before truncate on public.imports for each statement execute function public.rows_stay_as_they_are();
+create trigger reps_no_truncate before truncate on public.reps for each statement execute function public.rows_stay_as_they_are();
+
 -- The functions above only ever run as triggers, so nobody needs to call
 -- them directly. Supabase can grant new functions in public to the API
 -- roles by default, so take that away.
-revoke all on function public.reps_fill_slug(), public.reps_on_update(), public.imports_follow_the_rules(), public.contributions_follow_the_rules(), public.rows_follow_their_import()
+revoke all on function public.reps_fill_slug(), public.reps_on_update(), public.imports_follow_the_rules(), public.contributions_follow_the_rules(), public.rows_follow_their_import(),
+  public.rows_stay_as_they_are()
   from public, anon, authenticated, service_role;
