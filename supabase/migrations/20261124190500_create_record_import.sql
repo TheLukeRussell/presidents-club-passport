@@ -191,8 +191,9 @@ begin
 exception
   -- Two runs at the same moment: the same file, or two files adding the same
   -- new rep, or two new reps with the same name (the same passport address).
-  -- The second one stops with nothing written either way; say so in words. Any other clash (the same rep and kind twice in one file, say)
-  -- keeps its own message.
+  -- The second one stops with nothing written either way; say so in words.
+  -- Any other clash (the same rep and kind twice in one file, say) keeps
+  -- its own message.
   when unique_violation then
     get stacked diagnostics broken = constraint_name;
     if broken = 'imports_file_sha256_key' then
