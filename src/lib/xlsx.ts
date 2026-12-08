@@ -141,17 +141,29 @@ async function inflate(data: Uint8Array): Promise<Uint8Array> {
 
 // One part of the zip, as text. Each part's local header can carry a
 // different-sized extra field from the directory's, so it's read from there.
+// Part names don't care about case (Excel opens a file whose relationship
+// says Sheet1.xml for sheet1.xml), and a zip made on Windows can have \ in
+// them, so either is tried when the exact name isn't there.
 async function readPart(bytes: Uint8Array, entries: Map<string, Entry>, name: string): Promise<string | null> {
-  const entry = entries.get(name)
+  const loose = (n: string) => n.replace(/\\/g, '/').toLowerCase()
+  const entry = entries.get(name) ?? [...entries].find(([n]) => loose(n) === loose(name))?.[1]
   if (!entry) return null
   if (entry.size > MAX_PART_BYTES) throw new XlsxError('This .xlsx unpacks to more than 50 MB, so it isn’t read.')
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
-  if (view.getUint32(entry.offset, true) !== 0x04034b50) throw new XlsxError(`This .xlsx is damaged (${name} is missing its header).`)
+  if (entry.offset + 30 > bytes.length || view.getUint32(entry.offset, true) !== 0x04034b50) throw new XlsxError(`This .xlsx is damaged (${name} is missing its header).`)
   const start = entry.offset + 30 + view.getUint16(entry.offset + 26, true) + view.getUint16(entry.offset + 28, true)
+  if (start + entry.compressedSize > bytes.length) throw new XlsxError(`This .xlsx is damaged (${name} is cut short).`)
   const data = bytes.subarray(start, start + entry.compressedSize)
   if (entry.method === 0) return text.decode(data)
-  if (entry.method === 8) return text.decode(await inflate(data))
-  throw new XlsxError(`This .xlsx uses a compression it can’t read (method ${entry.method}).`)
+  if (entry.method !== 8) throw new XlsxError(`This .xlsx uses a compression it can’t read (method ${entry.method}).`)
+  try {
+    return text.decode(await inflate(data))
+  } catch (error) {
+    // Data that won't unpack fails with a bare TypeError, often with no
+    // message at all.
+    if (error instanceof XlsxError) throw error
+    throw new XlsxError(`This .xlsx is damaged (${name} won’t unpack).`)
+  }
 }
 
 // XML text: the five named entities and numbered ones, then Excel's own
@@ -307,12 +319,19 @@ interface OpenCell {
   inline: string | null // the text of an inline string (<is>), still escaped
 }
 
-function cellValue(cell: OpenCell, strings: string[]): Cell {
+function cellValue(cell: OpenCell, strings: string[], sheet: string): Cell {
   const { type, value: v, formula: f } = cell
   // A formula with no result saved: openpyxl writes <f> and an empty <v>.
   // Only a text result can really be empty.
   if (f !== null && type !== 'inlineStr' && (v === null || (v.trim() === '' && type !== 'str'))) return new UnreadableCell(null, decodeXml(f))
-  if (type === 's') return v === null ? null : (strings[Number(v)] ?? null)
+  if (type === 's') {
+    if (v === null || v.trim() === '') return null
+    // A number past the end of the shared strings means the file is
+    // damaged. Reading it as blank would turn a count into 0.
+    const found = strings[Number(v)]
+    if (found === undefined) throw new XlsxError(`This .xlsx is damaged (a cell in the sheet “${sheet}” points to text that isn’t in the file).`)
+    return found
+  }
   if (type === 'inlineStr') return decodeXml(cell.inline ?? '')
   if (type === 'str') return v === null ? null : decodeXml(v)
   if (type === 'b') return v === null ? null : v.trim() === '1'
@@ -378,7 +397,7 @@ function sheetRows(xml: string, part: string, sheet: string, strings: string[]):
         if (spread > MAX_GRID_CELLS) throw tooBig()
         row = null
       } else if (name === 'c' && row && cell) {
-        const value = cellValue(cell, strings)
+        const value = cellValue(cell, strings, sheet)
         // Empty cells aren't stored, so one far out (a styled but empty
         // XFD1048576, say) doesn't stretch the row.
         if (value !== null || cell.column < row.length) row[cell.column] = value
